@@ -71,10 +71,16 @@
   (contains? #{:hegel.core/assumption-rejected :hegel.ffi/assumption-rejected}
              (:type (ex-data e))))
 
-(defn- failure-origin [{:keys [cause]}]
+(defn- failure-origin
+  "Hegel keeps distinct failures apart by origin. A stable :vibe.check/origin
+  (trace and history checks, clojure.test assertions) names the failure
+  without generated data."
+  [{:keys [cause]}]
   (if (= :falsified (:kind cause))
     "vibe.check/falsified"
-    (or (get-in cause [:data :hegel/origin]) (:type cause))))
+    (or (get-in cause [:data :vibe.check/origin])
+        (get-in cause [:data :hegel/origin])
+        (:type cause))))
 
 (defn- exhausted-error? [e]
   (and (= :hegel.core/run-error (:type (ex-data e)))
@@ -123,8 +129,7 @@
         e
         (cond
           (assumption-signal? e) (do (swap! counters update :discarded inc) (throw e))
-          (or (property/unsupported-signal? e) (gen/invalid-generator? e)
-              (gen/unsupported-generator? e))
+          (property/stop-signal? e)
           (do (reset! unsupported e)
               ;; Inconclusive errors leave Hegel's run immediately instead of
               ;; becoming an interesting (failing) test case.
@@ -151,22 +156,13 @@
                               (case-fn prop compiled used counters unsupported))
                  e
                  (cond
-                   (some->> @unsupported (engine/generation-result (:engine config) prop))
-                   (engine/generation-result (:engine config) prop @unsupported)
-
-                   @unsupported ::unsupported
+                   @unsupported (engine/stop-result (:engine config) prop @unsupported)
                    (exhausted-error? e) ::exhausted
                    :else (assoc (engine/error-result (:engine config) prop :run (ex-message e)
                                                      (select-keys (ex-data e) [:type :seed]))
                                 ::thrown true)))
         partial
         (cond
-          (= ::unsupported native)
-          (assoc base :status :unsupported
-                 :unsupported {:phase :trial
-                               :capabilities #{(:capability (ex-data @unsupported))}
-                               :operation (:operation (ex-data @unsupported))})
-
           (= ::exhausted native)
           (assoc base :status :exhausted :discards :all
                  :exhausted {:discard (discard-class)})
@@ -182,6 +178,7 @@
                 original (or (get-in native [:observed-failures 0 :first :data ::trial]) minimal)]
             (cond-> (assoc base :status :fail
                            :failure {:original original :minimal minimal})
+              (some? (:seed native)) (assoc :engine-data {:seed (:seed native)})
               (:hegel-sha config)
               (assoc :replay (if (:flaky? native)
                                {}
