@@ -31,7 +31,7 @@ clearly by an engine that lacks them, never reported as a failure.
 | Engine | Namespace | Ships in |
 | --- | --- | --- |
 | test.check | `vibe.check.engine.test-check` | this library (needs `org.clojure/test.check`; Babashka bundles it) |
-| Hegel | `vibe.check.engine.hegel` | [jolt-hegel](https://github.com/chucklehead-dev/jolt-hegel) |
+| Hegel | `vibe.check.engine.hegel` | [`modules/engine-hegel`](modules/engine-hegel) (depends on [jolt-hegel](https://github.com/chucklehead-dev/jolt-hegel)) |
 
 Hegel adds mid-trial draws, `target!`, events, observations and native replay.
 
@@ -48,6 +48,8 @@ models and Malli generators come next. See [the contract](docs/CONTRACT.md).
 bb test
 jolt -M:test
 clojure -M:test
+
+cd modules/engine-hegel && bb setup-native && bb test   # Hegel engine
 ```
 
 ## License

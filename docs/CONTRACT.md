@@ -3,6 +3,8 @@
 This is version 1 of the contract between vibe.check properties, the engines
 that run them, and the results they return. It began as jolt-hegel's
 pre-extraction acceptance test (jolt-hegel PR 172) and moved here with the code.
+vibe.check depends on no engine; engine modules depend on vibe.check and on
+their engine, never the other way round.
 
 | Piece | Namespace |
 | --- | --- |
@@ -14,13 +16,13 @@ pre-extraction acceptance test (jolt-hegel PR 172) and moved here with the code.
 | Portable examples and their replay | `vibe.check.evidence` |
 | Replay identity | `vibe.check.identity` (SHA-256 in `vibe.check.digest`) |
 | test.check engine | `vibe.check.engine.test-check` |
-| Hegel engine | `vibe.check.engine.hegel`, shipped by jolt-hegel |
+| Hegel engine | `vibe.check.engine.hegel`, in `modules/engine-hegel` (depends on jolt-hegel) |
 | Conformance corpus and suite | `vibe.check.conformance.{corpus,suite}` |
 
 Run this repository's tests with `bb test`, `jolt -M:test` or
 `clojure -M:test`. They qualify the test.check engine and every
-engine-independent rule. jolt-hegel runs the same suite against Hegel and
-test.check together.
+engine-independent rule. `modules/engine-hegel` runs the same suite against
+Hegel and test.check together.
 
 ## Running a property
 
@@ -313,7 +315,7 @@ checks:
 
 Engine-specific behaviour stays in each adapter's own tests: the test.check
 attempt budget (`:max-discard-ratio`) here, and Hegel's characterization,
-`:search-space` completion and replay-bundle provenance in jolt-hegel.
+`:search-space` completion and replay-bundle provenance in `modules/engine-hegel`.
 
 ## Deliberately out of scope
 

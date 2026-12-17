@@ -5,3 +5,4 @@ target/
 .nrepl-port
 *.log
 .DS_Store
+.hegel-lib/

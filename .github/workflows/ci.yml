@@ -24,7 +24,7 @@ jobs:
       - uses: DeLaGuardo/setup-clojure@13.7.0
         with:
           clj-kondo: latest
-      - run: clj-kondo --fail-level warning --lint src test
+      - run: clj-kondo --fail-level warning --lint src test modules/engine-hegel/src modules/engine-hegel/test
 
   test:
     name: ${{ matrix.host }}
@@ -74,3 +74,59 @@ jobs:
       - name: Test (JVM)
         if: matrix.host == 'jvm'
         run: clojure -M:test
+
+  engine-hegel:
+    name: Hegel engine / ${{ matrix.host }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [babashka, jolt, jvm]
+    defaults:
+      run:
+        working-directory: modules/engine-hegel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Babashka 1.13.230
+        if: matrix.host == 'babashka'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/bb.tgz" \
+            https://github.com/babashka/babashka/releases/download/v1.13.230/babashka-1.13.230-linux-amd64.tar.gz
+          echo "590a131ec3456c2313ebcb5ae2ee6836ca1f01f481da08320cd8c8f46d3644f9  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bb" && tar -xzf "$RUNNER_TEMP/bb.tgz" -C "$RUNNER_TEMP/bb"
+          echo "$RUNNER_TEMP/bb" >> "$GITHUB_PATH"
+      - name: Install Jolt 0.8.35
+        if: matrix.host == 'jolt'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/jolt.tgz" \
+            https://github.com/jolt-lang/jolt/releases/download/v0.8.35/jolt-v0.8.35-x86_64-linux.tar.gz
+          echo "774b9df94720c9949cd8c3a4587c620b8d18098df4c29ff9a61dbb41f49e620f  $RUNNER_TEMP/jolt.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/jolt" && tar -xzf "$RUNNER_TEMP/jolt.tgz" -C "$RUNNER_TEMP/jolt" --strip-components=1
+          echo "$RUNNER_TEMP/jolt" >> "$GITHUB_PATH"
+      - uses: actions/setup-java@v4
+        if: matrix.host == 'jvm'
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: DeLaGuardo/setup-clojure@13.7.0
+        if: matrix.host == 'jvm'
+        with:
+          cli: 1.12.4.1618
+      - name: Install libhegel and test (Babashka)
+        if: matrix.host == 'babashka'
+        run: bb setup-native && bb test
+      - name: Install libhegel and test (Jolt)
+        if: matrix.host == 'jolt'
+        run: jolt -M:setup-native && jolt -M:test
+      - name: Install libhegel and test (JVM)
+        if: matrix.host == 'jvm'
+        run: |
+          clojure -J--enable-native-access=ALL-UNNAMED -M:jvm:setup-native
+          clojure -J--enable-native-access=ALL-UNNAMED -M:jvm:test
