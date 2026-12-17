@@ -2,4 +2,5 @@
  {:analyze-call
   {vibe.check.property/for-all hooks.vibe-check/for-all
    vibe.check.host/try-catch-all hooks.vibe-check/try-catch-all}}
- :lint-as {vibe.check/with-options clojure.core/when}}
+ :lint-as {vibe.check/with-options clojure.core/when
+           vibe.check.property/defhelper clojure.core/defn}}

@@ -106,21 +106,81 @@ trial, and each needs a capability:
 Run and replay capabilities are `:shrinking` (both), `:portable-replay` (both;
 it needs no engine) and `:native-replay` (Hegel only).
 
-A property that uses any operation other than `assume!` declares it:
+Capabilities are either core
+ones (the unqualified keywords in `vibe.check.result/capabilities`) or
+engine-specific ones: namespace-qualified keywords, such as `:hegel/span`,
+owned by the adapter that defines the operation.
+
+#### Declaring and inferring requirements
+
+Every gated operation declares what it needs in one way: its var's metadata
+under `:vibe.check/requires`. The core operations carry it (`draw!` declares
+`#{:draw-during-trial}`, and so on; `assume!` declares nothing because every
+engine offers it). An adapter defines an engine-specific operation the same
+way, on top of `trial-op!`:
 
 ```clojure
-(for-all {:id "cache/keys" :requires #{:draw-during-trial}} [n (gen/integer 0 5)]
-  (let [ks (vec (repeatedly n #(p/draw! (gen/integer 0 9) "key")))]
-    ...))
+(defn span! {:vibe.check/requires #{:hegel/span}} [label f]
+  (prop/trial-op! :hegel/span 'span! label f))
 ```
 
-The declared set is checked before anything else. An engine that lacks a
-declared capability returns `:unsupported` with `:phase :preflight` and never
-calls the body. If an undeclared operation reaches an incapable engine, the
-operation throws a control signal (`:vibe.check.property/unsupported`), and the runner turns it
-into `:unsupported` with `:phase :trial`. It is never a `:fail`, and the run
-carries no failure evidence. A capable engine runs an undeclared operation but
-reports it under `:warnings` as `:undeclared-capabilities`.
+`for-all` reads that metadata at macro time. It walks its body, resolves each
+symbol to a var in the namespace being compiled (skipping quoted forms, its own
+binding names and other locals), and sets `:requires` to the union of what the
+vars declare. So no declaration is needed for direct use:
+
+```clojure
+(for-all {:id "cache/keys"} [n (gen/integer 0 5)]
+  (let [ks (vec (repeatedly n #(p/draw! (gen/integer 0 9) "key")))]
+    ...))
+;; :requires => #{:draw-during-trial}
+```
+
+Helpers carry requirements the same way. `defhelper` is `defn` that infers the
+metadata from its own body, so requirements compose through helpers that call
+helpers; a plain `defn` can declare it by hand:
+
+```clojure
+(p/defhelper draw-keys [n] (vec (repeatedly n #(p/draw! (gen/integer 0 9) "key"))))
+(defn score! {:vibe.check/requires #{:target}} [x] (p/target! x "score"))
+```
+
+An explicit `:requires` in the options replaces the inferred set (and an
+explicit `:vibe.check/requires` on a `defhelper` replaces its inference). Use it
+to add what inference cannot see or to drop a false positive. `property`, the
+function, does no inference.
+
+Inference is static, so it misses a gated operation reached through a value it
+cannot name: a function taken from a map or passed as an argument, `apply` on
+such a value, `resolve`, a plain helper without metadata, or a macro whose
+expansion introduces the call. A symbol that names a declaring var counts
+wherever it appears, even in an untaken branch, so inference can over-declare
+but never mislabels a capability. No trial is ever run to probe for operations.
+
+#### Checking requirements
+
+The `:requires` set is checked before anything else. An engine that lacks a
+required capability returns `:unsupported` with `:phase :preflight` and never
+calls the body. If an operation inference missed reaches an incapable engine,
+the operation throws a control signal (`:vibe.check.property/unsupported`), and
+the runner turns it into `:unsupported` with `:phase :trial`. It is never a
+`:fail`, and the run carries no failure evidence. A capable engine runs an
+undeclared operation but reports it under `:warnings` as
+`:undeclared-capabilities`.
+
+#### Where inference runs
+
+Inference needs a macro to resolve symbols to vars, with their metadata, while
+it expands. Hosts:
+
+| Host | Macro-time var resolution | Status |
+| --- | --- | --- |
+| JVM Clojure | `resolve` in the compiling namespace | qualified in CI |
+| Babashka (SCI) | same | qualified in CI |
+| Jolt | same | qualified in CI |
+| ClojureCLR | `resolve` exists; same code path | expected, not qualified |
+| jank | `resolve` and var metadata exist | not yet checked |
+| ClojureScript | macros run in Clojure and cannot see cljs vars; needs `cljs.analyzer.api/resolve` | not supported: inference yields `#{}`, the runtime backstop applies |
 
 ## Results
 

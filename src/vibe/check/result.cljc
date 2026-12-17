@@ -61,6 +61,13 @@
   "Capabilities that a property body can exercise through the trial context."
   #{:draw-during-trial :target :events :observations :assume})
 
+(defn capability?
+  "True for a core capability (unqualified, listed in `capabilities`) or an
+  engine-specific one. Engine-specific capabilities are namespace-qualified
+  keywords owned by the adapter that defines them, such as :hegel/span."
+  [k]
+  (or (contains? capabilities k) (qualified-keyword? k)))
+
 (def unsupported-phases
   ":preflight  refused from the declared :requires before any trial ran
   :compile    a generator description cannot be compiled faithfully
@@ -165,7 +172,7 @@
           (not (unsupported-phases phase))
           (conj (problem [:unsupported :phase] "unknown unsupported phase"))
           (and (not= :compile phase)
-               (not (and (set? caps) (seq caps) (every? capabilities caps))))
+               (not (and (set? caps) (seq caps) (every? capability? caps))))
           (conj (problem [:unsupported :capabilities] "needs a non-empty set of known capabilities"))
           (and (= :compile phase) (not (vector? (get-in run [:unsupported :generator]))))
           (conj (problem [:unsupported :generator] "compile refusal names the generator description"))))
@@ -204,10 +211,10 @@
         (and (contains? (:engine run) :host) (not (keyword? (get-in run [:engine :host]))))
         (conj (problem [:engine :host] "engine :host must be a keyword such as :jvm or :jolt"))
 
-        (not (and (set? (:requires run)) (every? capabilities (:requires run))))
+        (not (and (set? (:requires run)) (every? capability? (:requires run))))
         (conj (problem [:requires] ":requires must be a set of known capabilities"))
 
-        (not (and (set? (:capabilities-used run)) (every? capabilities (:capabilities-used run))))
+        (not (and (set? (:capabilities-used run)) (every? capability? (:capabilities-used run))))
         (conj (problem [:capabilities-used] ":capabilities-used must be a set of known capabilities"))
 
         (not (and (map? counts) (= count-keys (set (keys counts)))

@@ -98,6 +98,26 @@
            (:warnings (run config eng (:property (entry :undeclared-draw)))))
         (str (:id eng)))))
 
+(defn requires-are-inferred-from-the-body [config]
+  (testing "for-all fills :requires from what the vars in its body declare"
+    (doseq [[entry-id expected] {:inferred-draw #{:draw-during-trial}
+                                 :inferred-trial-ops #{:target :events :observations}
+                                 :helper-draw #{:draw-during-trial}
+                                 :metadata-helper-target #{:target}
+                                 ;; higher-order use is invisible; an explicit
+                                 ;; :requires replaces inference
+                                 :undeclared-draw #{}
+                                 :overridden-draw #{}}]
+      (is (= expected (:requires (:property (entry entry-id)))) (str entry-id))))
+  (doseq [eng (:engines config)]
+    (testing (str "runs report the inferred requirement on " (:id eng))
+      (is (= #{:draw-during-trial}
+             (:requires (run config eng (:property (entry :inferred-draw)))))))
+    (when (engine/supports? eng :draw-during-trial)
+      (testing (str "an overridden requirement is still reported as undeclared on " (:id eng))
+        (is (= [{:kind :undeclared-capabilities :capabilities #{:draw-during-trial}}]
+               (:warnings (run config eng (:property (entry :overridden-draw))))))))))
+
 (defn a-pass-means-the-requested-valid-trials-passed [config]
   (doseq [eng (:engines config)
           entry (entries config eng)
@@ -260,6 +280,7 @@
    #'portable-examples-replay-without-an-engine
    #'unsupported-and-error-runs-are-never-verdicts
    #'undeclared-capabilities-are-reported-even-where-they-work
+   #'requires-are-inferred-from-the-body
    #'a-pass-means-the-requested-valid-trials-passed
    #'an-early-finish-means-the-search-space-was-exhausted
    #'malformed-descriptions-are-compile-errors

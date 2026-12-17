@@ -53,3 +53,11 @@ and optionally `:replay-native`. Then qualify it by running
 `(vibe.check.conformance.suite/deftests {:engines [...]})` in the module's
 tests. Expectations follow the capabilities the engine reports, so an engine is
 never penalized for what it says it lacks, only for misreporting it.
+
+An adapter may also define engine-specific trial operations. Give each one a
+namespace-qualified capability (`:hegel/span`), offer it in the engine's
+`:capabilities` and trial `:ops`, build the operation on
+`vibe.check.property/trial-op!`, and declare it in the var's
+`:vibe.check/requires` metadata. `for-all` then infers it like a core
+operation, and other engines refuse a property that uses it at preflight. See
+"Declaring and inferring requirements" in [the contract](CONTRACT.md).
