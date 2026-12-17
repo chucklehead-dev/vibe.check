@@ -1,0 +1,58 @@
+# vibe.check Hegel engine
+
+`vibe.check.engine.hegel` runs vibe.check properties on
+[Hegel](https://github.com/hegeldev/hegel) through
+[jolt-hegel](https://github.com/chucklehead-dev/jolt-hegel). It is a separate
+module so the vibe.check core has no native dependency: this module depends on
+vibe.check and on jolt-hegel, and jolt-hegel does not depend on vibe.check.
+
+```clojure
+;; deps.edn
+{:deps {io.github.chucklehead-dev/vibe.check.engine-hegel
+        {:git/url "https://github.com/chucklehead-dev/vibe.check.git"
+         :git/sha "..."
+         :deps/root "modules/engine-hegel"}}}
+```
+
+```clojure
+(require '[vibe.check :as check]
+         '[vibe.check.gen :as gen]
+         '[vibe.check.property :as prop]
+         '[vibe.check.engine.hegel :as hegel])
+
+(check/check {:engine (hegel/engine) :trials 500}
+             (prop/for-all {:id "cache/keys" :requires #{:draw-during-trial}}
+               [n (gen/integer 0 5)]
+               (let [ks (vec (repeatedly n #(prop/draw! (gen/integer 0 9) "key")))]
+                 (= n (count ks)))))
+```
+
+Install libhegel once with jolt-hegel's installer (`bb setup-native`,
+`jolt -M:setup-native` or `clojure -M:jvm:setup-native` in this directory).
+
+| Capability | Through |
+| --- | --- |
+| `:assume` | `hegel.core/assume!` |
+| `:draw-during-trial` | `hegel.core/draw!` |
+| `:target` | `hegel.core/target!` |
+| `:events`, `:observations` | `hegel.core/event!`, `observe!` (switched on when the property declares them) |
+| `:shrinking` | Hegel's native shrinking |
+| `:portable-replay` | vibe.check's engine-independent example evaluator |
+| `:native-replay` | jolt-hegel replay bundles, only when the engine has a deployment identity |
+
+`(hegel/engine)` offers everything except native replay.
+`(hegel/engine {:hegel-sha "<40-hex>" :runtime {:version … :os … :arch …}})`
+also records a replay bundle for each failure. The property identity maps onto
+bundle provenance (`:property-id` from `:origin`, `:generator-revision` from
+`:fingerprint`, `:model-revision` from `:revision`), so Hegel's own provenance
+check guards replay as well as vibe.check's.
+
+Hegel's `:test-cases` counts valid cases and its `FilterTooMuch` health check
+ends a run that rejects too much, so `:exhausted` comes from Hegel's own budget.
+A property with no inputs passes with `:completion :search-space`.
+
+## Tests
+
+`bb test`, `jolt -M:test` or `clojure -M:jvm:test` run vibe.check's conformance
+suite on Hegel and test.check together, plus Hegel-specific checks.
+jolt-hegel keeps its own `hegel.core` characterization suite.

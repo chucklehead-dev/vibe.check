@@ -1,0 +1,8 @@
+{:paths ["src" "resources"]
+ ;; The core has no dependencies. Engines live in modules/, each depending on
+ ;; this core and on its backend.
+ :deps {}
+
+ :aliases
+ {:test {:extra-paths ["test"]
+         :main-opts ["-m" "vibe.check.test-runner"]}}}

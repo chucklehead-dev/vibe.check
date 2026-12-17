@@ -1,0 +1,55 @@
+# Backends
+
+vibe.check is one testing interface with many implementations. A backend is
+an engine module: a map of functions that compiles vibe.check generators, runs
+properties and returns results of the shape in [the contract](CONTRACT.md). The
+core depends on no backend, and every backend depends on the core and on its
+own library. Backends are interchangeable wherever their capabilities overlap.
+Full parity is not expected: each engine reports what it can do on the host it
+runs on, and a property that needs something missing is refused at preflight
+with `:unsupported`. It is never reported as a failure.
+
+| Engine module | Backend library | Status |
+| --- | --- | --- |
+| `modules/engine-test-check` (`vibe.check.engine.test-check`) | test.check | in this repository |
+| `modules/engine-hegel` (`vibe.check.engine.hegel`) | [jolt-hegel](https://github.com/chucklehead-dev/jolt-hegel), Hegel through libhegel | in this repository |
+| hegel-clj engine | hegel-clj, the JVM Hegel client | planned |
+
+## Capabilities vary by engine and by host
+
+An engine value is built on and for the host it runs on, so its
+`:capabilities` set can differ between hosts as well as between engines. For
+example, jolt-hegel on jank may offer less than jolt-hegel on the JVM. Each run
+result records the host under `[:engine :host]`. Configuration can matter too:
+the Hegel engine offers `:native-replay` only when it is given a deployment
+identity.
+
+## Matrix
+
+Cells show the capabilities that a module's CI qualifies through the
+conformance suite. "Planned" and "not qualified" mean the suite has not run
+there.
+
+| Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb) | test.check: ClojureScript | hegel-clj: JVM |
+| --- | --- | --- | --- | --- | --- | --- |
+| generated bindings, `assume!` | yes | yes | not qualified | planned | planned | planned |
+| `:shrinking` | yes | yes (Hegel native) | not qualified | planned | planned | planned |
+| `:portable-replay` | yes | yes | not qualified | planned | planned | planned |
+| `:draw-during-trial` | no | yes | not qualified | planned | no | planned |
+| `:target` | no | yes | not qualified | planned | no | planned |
+| `:events`, `:observations` | no | yes | not qualified | planned | no | planned |
+| `:native-replay` | no | with a deployment identity | not qualified | planned | no | planned |
+
+The core itself runs on Babashka, Jolt and JVM Clojure. It is written in
+portable `.cljc`, including its SHA-256, so that ClojureCLR, jank and
+ClojureScript hosts can follow. ClojureScript support is being designed
+separately.
+
+## Adding a backend
+
+Write a module under `modules/` that builds an engine map: `:id`, `:version`,
+`:capabilities` for the current host and configuration, `:compile`, `:run`
+and optionally `:replay-native`. Then qualify it by running
+`(vibe.check.conformance.suite/deftests {:engines [...]})` in the module's
+tests. Expectations follow the capabilities the engine reports, so an engine is
+never penalized for what it says it lacks, only for misreporting it.

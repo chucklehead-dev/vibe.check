@@ -1,0 +1,290 @@
+(ns vibe.check.conformance.suite
+  "The conformance suite every engine adapter runs. Each check takes a config
+  and makes clojure.test assertions, so an adapter's test namespace states which
+  engines it qualifies:
+
+    (def config {:engines [my-engine test-check/engine]
+                 :run-opts {:trials 100 :seed 7}
+                 :native {:my-engine {:generator (my/int 0 3) :valid? #(<= 0 % 3)}}})
+    (suite/deftests config)
+
+  config:
+    :engines   engines to qualify; checks that compare engines use all of them
+    :run-opts  options for every run (default {:trials 100 :seed 7})
+    :native    optional, per engine id: a native generator the engine must
+               compile and a predicate for its values
+
+  Only semantic outcomes are compared: status, failure kind, discard behaviour
+  and class, and capability refusals. Seeds, counts, budgets and exact minima
+  are engine-specific."
+  (:require [clojure.test :refer [deftest is testing]]
+            [vibe.check.conformance.corpus :as corpus]
+            [vibe.check.engine :as engine]
+            [vibe.check.evidence :as evidence]
+            [vibe.check.gen :as gen]
+            [vibe.check.host :as host]
+            [vibe.check.property :as p :refer [for-all]]
+            [vibe.check.result :as r]))
+
+(def default-run-opts {:trials 100 :seed 7})
+
+(defn- run-opts [config] (merge default-run-opts (:run-opts config)))
+
+(defn- run [config eng prop] (engine/check eng prop (run-opts config)))
+
+(defn- entries
+  "The corpus plus each engine's own native-generator entry."
+  [config eng]
+  (cond-> corpus/entries
+    (get-in config [:native (:id eng)])
+    (conj (corpus/native-entry (:id eng) (get-in config [:native (:id eng)])))))
+
+(defn- entry [id] (some #(when (= id (:id %)) %) corpus/entries))
+
+(defn corpus-runs-conform-and-match-semantic-expectations [config]
+  (doseq [eng (:engines config)
+          entry (entries config eng)]
+    (testing (str (:id entry) " on " (:id eng))
+      (reset! corpus/invocations {})
+      (let [result (run config eng (:property entry))]
+        (is (= [] (r/explain-run result)))
+        (is (= (corpus/expectation entry eng) (r/semantic-outcome result)))
+        (is (= (:id eng) (get-in result [:engine :id])))
+        (is (= (:trials (run-opts config)) (get-in result [:counts :requested])))
+        (when (corpus/never-invoked? entry eng)
+          (is (nil? (get @corpus/invocations (:id entry)))
+              "a preflight refusal never runs the property body"))))))
+
+(defn failing-evidence-is-valid [config]
+  (doseq [entry corpus/entries
+          :when (:counterexample? entry)
+          eng (:engines config)]
+    (testing (str (:id entry) " on " (:id eng))
+      (let [result (run config eng (:property entry))
+            {:keys [original minimal]} (:failure result)]
+        (is (r/fail? result))
+        (is ((:counterexample? entry) (:bindings original)) "original example is a real counterexample")
+        (is ((:counterexample? entry) (:bindings minimal)) "minimal example is a real counterexample")
+        (is (= (set (map first (get-in entry [:property :bindings])))
+               (set (keys (:bindings minimal)))))
+        (when-let [cause? (:cause entry)]
+          (is (cause? (:cause minimal))))))))
+
+(defn portable-examples-replay-without-an-engine [config]
+  (doseq [entry corpus/entries
+          :when (:counterexample? entry)
+          eng (:engines config)]
+    (testing (str (:id entry) " from " (:id eng))
+      (let [result (run config eng (:property entry))
+            example (evidence/portable-example result)
+            replayed (evidence/replay-portable (:property entry) example)]
+        (is (= :reproduced (:status replayed)))
+        (is (= (get-in result [:failure :minimal :bindings])
+               (get-in replayed [:trial :bindings])))))))
+
+(defn unsupported-and-error-runs-are-never-verdicts [config]
+  (doseq [eng (:engines config)
+          entry (entries config eng)
+          :let [result (run config eng (:property entry))]
+          :when (#{:unsupported :error} (:status result))]
+    (testing (str (:id entry) " on " (:id eng))
+      (is (not (r/verdict? result)))
+      (is (not (contains? result :failure)))
+      (is (nil? (evidence/portable-example result))))))
+
+(defn undeclared-capabilities-are-reported-even-where-they-work [config]
+  (doseq [eng (:engines config)]
+    (is (= [{:kind :undeclared-capabilities :capabilities #{:draw-during-trial}}]
+           (:warnings (run config eng (:property (entry :undeclared-draw)))))
+        (str (:id eng)))))
+
+(defn a-pass-means-the-requested-valid-trials-passed [config]
+  (doseq [eng (:engines config)
+          entry (entries config eng)
+          :let [result (run config eng (:property entry))]
+          :when (r/pass? result)]
+    (testing (str (:id entry) " on " (:id eng))
+      (is (= :trials (:completion result)))
+      (is (>= (get-in result [:counts :passed]) (get-in result [:counts :requested])))))
+  (testing "discarded trials never count toward the request"
+    (doseq [eng (:engines config)]
+      (let [{:keys [counts]} (run config eng (:property (entry :partial-discard)))]
+        (is (= (:trials (run-opts config)) (:requested counts)))
+        (is (>= (:passed counts) (:requested counts)))
+        (is (pos? (:discarded counts)))))))
+
+(defn an-early-finish-means-the-search-space-was-exhausted [config]
+  (let [prop (p/property {:id "corpus/no-inputs" :bindings []} (fn [_] true))]
+    (doseq [eng (:engines config)]
+      (let [result (run config eng prop)]
+        (testing (str (:id eng))
+          (is (= [] (r/explain-run result)))
+          (is (r/pass? result))
+          (when (< (get-in result [:counts :passed]) (get-in result [:counts :requested]))
+            (is (= :search-space (:completion result)))))))))
+
+(def malformed
+  "Descriptions that pass the head check in for-all but are malformed below it."
+  {"bad nested bounds" [:tuple [:integer 1 0]]
+   "unknown nested head" [:vector [:bogus]]
+   "negative size" [:vector [:integer 0 1] {:min-size -1}]
+   "unknown size option" [:vector [:integer 0 1] {:size 3}]
+   "inverted set size" [:set gen/boolean {:min-size 3 :max-size 1}]
+   "missing integer bound" [:tuple [:integer 0]]
+   "empty elements" [:hash-map {:a [:elements []]}]
+   "fmap without a function" [:fmap :inc gen/boolean]
+   "size options not a map" [:vector gen/boolean [1 2]]
+   "malformed inside bind" [:bind (gen/vector gen/boolean {:max-size -2}) (fn [_] gen/boolean)]})
+
+(defn malformed-descriptions-are-compile-errors [config]
+  (doseq [[label d] malformed
+          eng (:engines config)]
+    (testing (str label " on " (:id eng))
+      (let [result (run config eng (p/property {:id "corpus/malformed" :bindings [[:x d]]}
+                                               (fn [_] true)))]
+        (is (= [] (r/explain-run result)))
+        (is (= :error (:status result)))
+        (is (= :compile (get-in result [:error :phase])))
+        (is (some? (get-in result [:error :data :reason])))))))
+
+(defn bind-results-are-validated-during-generation [config]
+  (doseq [eng (:engines config)]
+    (let [result (run config eng (for-all {:id "corpus/bind-result"}
+                                   [x (gen/bind (gen/integer 0 3) (fn [n] [:integer n 0]))]
+                                   (integer? x)))]
+      (testing (str (:id eng))
+        (is (= [] (r/explain-run result)))
+        (is (= :error (:status result)))
+        (is (= :compile (get-in result [:error :phase])))
+        (is (= :generation (get-in result [:error :data :during])))))))
+
+(defn draw-arguments-are-validated-during-generation [config]
+  (doseq [eng (:engines config)
+          :when (engine/supports? eng :draw-during-trial)]
+    (let [bad (run config eng (for-all {:id "corpus/bad-draw" :requires #{:draw-during-trial}}
+                                [x (gen/integer 0 3)]
+                                (< x (p/draw! [:integer 5 1]))))
+          foreign (run config eng (for-all {:id "corpus/foreign-draw" :requires #{:draw-during-trial}}
+                                    [x (gen/integer 0 3)]
+                                    (< x (p/draw! (gen/native :vibe.check.conformance/no-such-engine
+                                                              :anything)))))]
+      (testing (str (:id eng))
+        (is (= [] (r/explain-run bad) (r/explain-run foreign)))
+        (is (= [:error :compile] [(:status bad) (get-in bad [:error :phase])]))
+        (is (= [:unsupported :compile] [(:status foreign) (get-in foreign [:unsupported :phase])]))))))
+
+(defn examples-found-by-any-engine-falsify-the-property [config]
+  ;; Evaluates every engine's example with the engine-independent evaluator.
+  ;; This shows the evidence is portable data; it does not run the example
+  ;; through another engine's runner (no engine has that entry point yet).
+  (doseq [entry corpus/entries
+          :when (:counterexample? entry)
+          eng (:engines config)]
+    (let [example (evidence/portable-example (run config eng (:property entry)))]
+      (is (= :reproduced (:status (evidence/replay-portable (:property entry) example)))
+          (str (:id entry) " from " (:id eng))))))
+
+;; ---------------------------------------------------------------------------
+;; Native replay, for engines that offer it
+
+(def replay-calls (atom 0))
+
+(defn- threshold [opts]
+  (for-all (merge {:id "replay/threshold"} opts)
+    [x (gen/integer 0 1000)]
+    (swap! replay-calls inc)
+    (< x 500)))
+
+(defn native-replay-reproduces-and-checks-identity [config]
+  (doseq [eng (:engines config)
+          :when (engine/supports? eng :native-replay)]
+    (testing (str (:id eng))
+      (let [recorded (run config eng (threshold {}))
+            reference (get-in recorded [:replay :native])]
+        (is (= {:id (:id eng) :version (:version eng)} (:engine reference)))
+        (testing "reproduces the minimal trial"
+          (reset! replay-calls 0)
+          (let [replayed (engine/replay-native eng (threshold {}) reference)]
+            (is (= :reproduced (:status replayed)))
+            (is (= (get-in recorded [:failure :minimal :bindings])
+                   (get-in replayed [:trial :bindings])))
+            (is (pos? @replay-calls))))
+        (doseq [[label prop path]
+                [["different origin" (threshold {:id "replay/other"}) [:property :origin]]
+                 ["different inputs, same origin"
+                  (for-all {:id "replay/threshold"} [x (gen/integer 0 999)]
+                    (swap! replay-calls inc) (< x 500))
+                  [:property :fingerprint]]
+                 ["new requirement, same origin" (threshold {:requires #{:target}})
+                  [:property :fingerprint]]
+                 ["bumped revision" (threshold {:revision "2"}) [:property :revision]]]]
+          (testing label
+            (reset! replay-calls 0)
+            (let [replayed (engine/replay-native eng prop reference)]
+              (is (= :incompatible (:status replayed)))
+              (is (some #(= path (:path %)) (:mismatches replayed)))
+              (is (zero? @replay-calls)))))
+        (testing "another engine version or engine"
+          (reset! replay-calls 0)
+          (let [stale (assoc-in reference [:engine :version] "stale/0.0.0")
+                foreign (assoc-in reference [:engine :id] :vibe.check.conformance/other)]
+            (is (= [{:path [:engine :version] :expected "stale/0.0.0" :actual (:version eng)}]
+                   (:mismatches (engine/replay-native eng (threshold {}) stale))))
+            (is (= :incompatible (:status (engine/replay-native eng (threshold {}) foreign))))
+            (is (zero? @replay-calls))))))))
+
+(defn engines-without-native-replay-say-so [config]
+  (doseq [eng (:engines config)
+          :when (not (engine/supports? eng :native-replay))]
+    (let [reference {:vibe.check/native-reference 1
+                     :engine {:id (:id eng) :version (:version eng)}
+                     :property (:property (engine/base-result eng (threshold {})))}]
+      (is (= {:status :unsupported :capabilities #{:native-replay}}
+             (engine/replay-native eng (threshold {}) reference))
+          (str (:id eng))))))
+
+(defn portable-replay-of-a-draw-is-unsupported [config]
+  (doseq [eng (:engines config)
+          :when (engine/supports? eng :draw-during-trial)]
+    (let [prop (for-all {:id "replay/draws" :requires #{:draw-during-trial}} [x (gen/integer 0 3)]
+                 (< (+ x (p/draw! (gen/integer 0 3))) 0))
+          result (run config eng prop)]
+      (is (= :fail (:status result)))
+      (is (= {:status :unsupported :capabilities #{:draw-during-trial}}
+             (evidence/replay-portable prop (evidence/portable-example result)))))))
+
+(def checks
+  "Every check in the suite, in order."
+  [#'corpus-runs-conform-and-match-semantic-expectations
+   #'failing-evidence-is-valid
+   #'portable-examples-replay-without-an-engine
+   #'unsupported-and-error-runs-are-never-verdicts
+   #'undeclared-capabilities-are-reported-even-where-they-work
+   #'a-pass-means-the-requested-valid-trials-passed
+   #'an-early-finish-means-the-search-space-was-exhausted
+   #'malformed-descriptions-are-compile-errors
+   #'bind-results-are-validated-during-generation
+   #'draw-arguments-are-validated-during-generation
+   #'examples-found-by-any-engine-falsify-the-property
+   #'native-replay-reproduces-and-checks-identity
+   #'engines-without-native-replay-say-so
+   #'portable-replay-of-a-draw-is-unsupported])
+
+(defn run-checks
+  "Run every check against `config` inside the caller's deftest."
+  [config]
+  (doseq [check checks]
+    (testing (str (:name (meta check)))
+      (host/try-catch-all
+        (check config)
+        e
+        (is (nil? e) (str (:name (meta check)) " threw"))))))
+
+(defmacro deftests
+  "Define one deftest per suite check, each running it against `config`."
+  [config]
+  `(do
+     ~@(for [check checks
+             :let [n (:name (meta check))]]
+         `(deftest ~(symbol (str "conformance-" n))
+            (~(symbol "vibe.check.conformance.suite" (str n)) ~config)))))

@@ -1,0 +1,6 @@
+{:paths ["src"]
+ ;; Babashka bundles test.check.
+ :deps {io.github.chucklehead-dev/vibe.check {:local/root "../.."}}
+ :tasks
+ {test {:extra-paths ["test"]
+        :task (exec 'vibe.check.engine.test-check-test-runner/-main)}}}

@@ -1,0 +1,8 @@
+.cpcache/
+.jolt/
+.clj-kondo/.cache/
+target/
+.nrepl-port
+*.log
+.DS_Store
+.hegel-lib/
