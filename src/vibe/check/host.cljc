@@ -1,0 +1,33 @@
+(ns vibe.check.host
+  "The small host seam vibe.check needs on Jolt, Babashka, JVM Clojure, CLR and
+  jank: which runtime is running, and how to catch every throwable.")
+
+(defn runtime []
+  #?(:cljr :clr
+     :jolt :jolt
+     :bb :bb
+     :jank :jank
+     :clj :jvm))
+
+(defmacro try-catch-all
+  "Evaluate `try-form`, catching the broad throwable type for the active host.
+
+  Catch types are compiler syntax and cannot be chosen at run time, so this
+  macro expands to an ordinary try/catch with the host's type. `try-form` is
+  exactly one form; wrap several steps in `do` or `let`."
+  [try-form binding & catch-forms]
+  (list 'try
+        try-form
+        (list* 'catch
+               #?(:cljr 'System.Exception
+                  :jank 'cpp/jank.runtime.object_ref
+                  :default 'Throwable)
+               binding
+               catch-forms)))
+
+(defn throwable?
+  "True when `value` is a throwable value on the active host."
+  [value]
+  #?(:cljr (instance? System.Exception value)
+     :jank (some? (ex-data value))
+     :default (instance? Throwable value)))

@@ -1,0 +1,4 @@
+{:paths ["src" "resources"]
+ :tasks
+ {test {:extra-paths ["test"]
+        :task (exec 'vibe.check.test-runner/-main)}}}
