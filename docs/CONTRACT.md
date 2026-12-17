@@ -231,6 +231,49 @@ generator description is `:error` at `:compile`; a valid description an engine
 cannot honour (another engine's `native` generator) is `:unsupported` at
 `:compile`.
 
+### Stop signals
+
+Some errors raised inside a property body end the whole run without becoming
+a verdict (`vibe.check.property/stop-signal?`):
+
+| Signal | Run result |
+| --- | --- |
+| an undeclared operation the engine lacks | `:unsupported` at `:trial` |
+| a broken generator description reached during generation | `:error` at `:compile` |
+| another engine's `native` description reached during generation | `:unsupported` at `:compile` |
+| a usage error (`:vibe.check/usage-error? true` in ex-data), such as invalid trace or history options | `:error` at `:run`, `:data {:reason :usage}` |
+| an inconclusive check (`:vibe.check/inconclusive? true`), such as a history search that ran out of budget | `:error` at `:run`, `:data {:reason :inconclusive}` |
+
+Adapters turn every one of them into a run result with
+`vibe.check.engine/stop-result`. Callbacks that run inside a body, such as
+trace rules and history models, let these signals, `assume!` discards and the
+engine's own control signals through unchanged
+(`vibe.check.property/control-signal?`).
+
+A failure may name itself with a stable `:vibe.check/origin` string in its
+ex-data (trace and history checks, captured `clojure.test` assertions). It
+must not contain generated values; engines that keep distinct failures apart,
+such as Hegel, use it to do so.
+
+## Test suites
+
+`vibe.check.clojure-test` runs properties as `clojure.test` tests:
+`(check! opts prop)` inside a `deftest`, `(defspec name options? prop)` in
+test.check's shape, and `options-fixture` to choose an engine for a namespace.
+`clojure.test` assertions inside a body are captured per trial: a failing `is`
+fails the trial, which shrinks, and only the minimal trial's failing
+assertions are reported. A body that makes no assertions is decided by its
+return value; one that makes any is decided by them.
+
+`vibe.check.report/outcome` says how a run counts in a suite: `:pass` passes;
+`:fail` and `:exhausted` fail; `:error` is an error; `:unsupported` fails
+unless `{:on-unsupported :skip}` is given. `vibe.check.report/explain` gives a
+readable explanation, and `counting-runner` counts outcomes for suites with no
+test framework.
+
+`vibe.check.trace` and `vibe.check.history` check event traces and bounded
+operation histories inside a property, on any engine.
+
 ## Trial and attempt budgets
 
 `:trials` requests a number of **valid** trials: trials that were neither
@@ -331,7 +374,7 @@ run results record the host under `[:engine :host]`.
 `vibe.check.engine/check` owns preflight: it refuses missing capabilities and
 compiles every binding before it calls `:run`. Seeds and trial counts pass
 through `opts` and keep engine-specific meanings. Adapters build their results
-with `engine/base-result`, `engine/finish` and `engine/generation-result`, and
+with `engine/base-result`, `engine/finish` and `engine/stop-result`, and
 compile descriptions with `gen/compile-with`, which validates the whole tree
 first.
 
@@ -374,7 +417,14 @@ checks:
   engine's runner;
 * engines with `:native-replay` reproduce their own failures and refuse another
   origin, changed inputs, a new requirement, a bumped revision, or another
-  engine or version before running the property; engines without it say so.
+  engine or version before running the property; engines without it say so;
+* a failing trace rule or non-linearizable history is a shrinkable `:thrown`
+  failure with a stable origin, `assume!` inside a rule discards, and usage
+  errors and inconclusive history searches are `:error` at `:run`;
+* `clojure.test` assertions in a body decide each trial and only the minimal
+  trial's failures are reported; every status becomes the expected
+  `clojure.test` events; defspec options reach the engine; the counting runner
+  counts every outcome.
 
 Engine-specific behaviour stays in each adapter's own tests: the test.check
 attempt budget (`:max-discard-ratio`) in `modules/engine-test-check`, and Hegel's characterization,
@@ -382,8 +432,8 @@ attempt budget (`:max-discard-ratio`) in `modules/engine-test-check`, and Hegel'
 
 ## Deliberately out of scope
 
-`clojure.test` reporting (`check!`, `defspec`), trace and history checks, the
-portable engine, stateful portability, Malli and Writ adapters, the
+The portable engine, stateful portability, the canonical operation-event
+profile (jolt-hegel's `hegel.event-contract`), Malli and Writ adapters, the
 test.check compatibility façade, test.check native (seed) replay and test.check
 support for events and observations are deferred until the two engines have
 settled this contract. Per-engine options such as seed and size have no shared

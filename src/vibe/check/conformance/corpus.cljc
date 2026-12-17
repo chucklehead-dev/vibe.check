@@ -13,7 +13,9 @@
   has it (:with) and once for one that lacks it (:without), so the corpus runs
   unchanged on any adapter."
   (:require [vibe.check.gen :as gen]
-            [vibe.check.property :as p :refer [for-all]]))
+            [vibe.check.history :as history]
+            [vibe.check.property :as p :refer [for-all]]
+            [vibe.check.trace :as trace]))
 
 (def invocations
   "Counts property-body calls for entries that must never be invoked."
@@ -42,6 +44,39 @@
   "Operations held as values. for-all sees only this var, which declares
   nothing, so a property that draws through it is undetectable statically."
   {:draw p/draw!})
+
+;; Helpers for the trace and history entries.
+
+(defn journal
+  "A trace of n events whose :seq skips a number after the fifth event, as a
+  ring journal that dropped one event would."
+  [n]
+  (vec (for [i (range n)] {:seq (if (> i 4) (+ i 2) (inc i))})))
+
+(defn register-history
+  "A write of 1 that completes before a read that returns `read`."
+  [read]
+  [{:seq 1 :operation-id :w :phase :invoke :operation :write :input 1}
+   {:seq 2 :operation-id :w :phase :return}
+   {:seq 3 :operation-id :r :phase :invoke :operation :read}
+   {:seq 4 :operation-id :r :phase :return :value read}])
+
+(defn concurrent-increments
+  "Two increments that overlap in time, observed in either completion order."
+  [first-done]
+  (let [other (if (= :a first-done) :b :a)]
+    [{:seq 1 :operation-id :a :phase :invoke :operation :inc}
+     {:seq 2 :operation-id :b :phase :invoke :operation :inc}
+     {:seq 3 :operation-id first-done :phase :return}
+     {:seq 4 :operation-id other :phase :return}]))
+
+(defn register-step
+  "Sequential model of a register: a read must return the current value."
+  [state {:keys [operation input value]}]
+  (case operation
+    :write {:state input}
+    :read (when (= state value) {:state state})
+    :inc {:state (inc state)}))
 
 (def entries
   [;; -- Domain validity and correlated inputs ---------------------------------
@@ -264,7 +299,57 @@
    {:id :invalid-description
     :property (for-all {:id (id "invalid-description")} [x [:integer 5 1]] true)
     :expect {:status :error :discards :none}
-    :error-phase :compile}])
+    :error-phase :compile}
+
+   ;; -- Trace and history checks ---------------------------------------------------
+   ;; Every engine must turn a failing check into a shrinkable :thrown failure
+   ;; with a stable origin, and a usage error or inconclusive check into :error.
+   {:id :trace-rule-failure
+    :property (for-all {:id (id "trace-rule-failure")} [n (gen/integer 0 20)]
+                (trace/check! (journal n) [(trace/contiguous-sequence)])
+                true)
+    :expect {:status :fail :discards :none :failure-kind :thrown}
+    :counterexample? (fn [{:keys [n]}] (<= 6 n 20))
+    :cause (fn [cause] (= "vibe.check.trace/contiguous-sequence"
+                          (get-in cause [:data :vibe.check/origin])))}
+
+   {:id :trace-rule-assumes
+    ;; assume! inside a rule is control flow, not a rule error.
+    :property (for-all {:id (id "trace-rule-assumes")} [n (gen/integer 0 20)]
+                (trace/check! (journal (min n 5))
+                              [(trace/rule :even-only (fn [_] (p/assume! (even? n)) true))])
+                true)
+    :expect {:status :pass :discards :some}}
+
+   {:id :history-not-linearizable
+    :property (for-all {:id (id "history-not-linearizable")} [read (gen/integer 0 3)]
+                (history/check! 0 register-step (register-history read))
+                true)
+    :expect {:status :fail :discards :none :failure-kind :thrown}
+    :counterexample? (fn [{:keys [read]}] (and (<= 0 read 3) (not= 1 read)))
+    :cause (fn [cause] (= "vibe.check.history/linearizable"
+                          (get-in cause [:data :vibe.check/origin])))}
+
+   {:id :history-linearizable
+    :property (for-all {:id (id "history-linearizable")} [first-done (gen/elements [:a :b])]
+                (= 2 (:final-state (history/check! 0 register-step
+                                                   (concurrent-increments first-done)))))
+    :expect {:status :pass :discards :none}}
+
+   {:id :trace-usage-error
+    :property (for-all {:id (id "trace-usage-error")} [n (gen/integer 0 3)]
+                (trace/check! (journal n) [(trace/contiguous-sequence)] {:max-events 0}))
+    :expect {:status :error :discards :none}
+    :error-phase :run
+    :error-reason :usage}
+
+   {:id :history-inconclusive
+    :property (for-all {:id (id "history-inconclusive")} [first-done (gen/elements [:a :b])]
+                (history/check! 0 register-step (concurrent-increments first-done)
+                                {:max-search-steps 0}))
+    :expect {:status :error :discards :none}
+    :error-phase :run
+    :error-reason :inconclusive}])
 
 (defn missing-capabilities
   "Capabilities the entry depends on that the engine lacks."
