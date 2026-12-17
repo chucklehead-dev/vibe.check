@@ -1,0 +1,33 @@
+# Relationship with jolt-hegel
+
+The dependency runs one way and stays that way: vibe.check's Hegel engine
+module (`modules/engine-hegel`) depends on jolt-hegel. jolt-hegel never depends
+on vibe.check.
+
+jolt-hegel's long-term role is a cross-platform, Clojure-syntax surface for
+libhegel: generators, `hegel.core` runs, native shrinking, replay bundles and
+the FFI hosts. The testing semantics built on top of it belong in vibe.check.
+
+## Pieces expected to move into vibe.check
+
+| jolt-hegel today | Intended home |
+| --- | --- |
+| `hegel.trace`, `hegel.history`, `hegel.event-contract` | engine-independent trace and history checks |
+| `hegel.report`, `hegel.check.results` | run reporting |
+| `hegel.clojure-test`, `hegel.check.clojure-test` | `clojure.test` integration (`check!`, `defspec`) |
+| `hegel.check.generators`, `hegel.check.properties` | the optional test.check compatibility façade |
+| `hegel.host`, `hegel.validation` and similar portable helpers | vibe.check's host seam, where testing code needs them |
+
+The order of a move:
+
+1. vibe.check gains its own version. It generalizes the code and gives errors
+   vibe.check keys, and the conformance suite covers it.
+2. jolt-hegel keeps its version unchanged until vibe.check's version has
+   shipped.
+3. Only then are jolt-hegel's copies deprecated, with a migration note. Callers
+   match on keys such as `:hegel.trace/*` and `:hegel/origin`, so deprecation
+   cannot silently change them. They are removed in a later jolt-hegel release.
+
+Nothing in jolt-hegel is deprecated yet. jolt-hegel keeps its `hegel.core`
+characterization suite. The Hegel engine module pins a jolt-hegel commit and
+runs the full conformance suite whenever that pin moves.

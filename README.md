@@ -40,7 +40,8 @@ Hegel adds mid-trial draws, `target!`, events, observations and native replay.
 v0.1 in progress: generators, properties, results, portable and native replay,
 and a conformance suite that every engine adapter runs. Runs on Babashka, Jolt
 and JVM Clojure. `clojure.test` reporting, trace and history checks, stateful
-models and Malli generators come next. See [the contract](docs/CONTRACT.md).
+models and Malli generators come next. See [the contract](docs/CONTRACT.md) and
+[how vibe.check relates to jolt-hegel](docs/ROADMAP.md).
 
 ## Development
 
