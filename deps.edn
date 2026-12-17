@@ -1,10 +1,8 @@
 {:paths ["src" "resources"]
+ ;; The core has no dependencies. Engines live in modules/, each depending on
+ ;; this core and on its backend.
  :deps {}
 
  :aliases
- {;; test.check is optional for consumers: only vibe.check.engine.test-check
-  ;; needs it, and Babashka bundles it.
-  :test-check {:extra-deps {org.clojure/test.check {:mvn/version "1.1.1"}}}
-  :test {:extra-paths ["test"]
-         :extra-deps {org.clojure/test.check {:mvn/version "1.1.1"}}
+ {:test {:extra-paths ["test"]
          :main-opts ["-m" "vibe.check.test-runner"]}}}

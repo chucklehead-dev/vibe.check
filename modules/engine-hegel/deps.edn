@@ -10,6 +10,8 @@
  {;; JVM Clojure loads libhegel through Babashka's FFI library.
   :jvm {:extra-deps {org.babashka/ffi {:mvn/version "0.1.3"}}}
   :setup-native {:main-opts ["-m" "hegel.install" "setup"]}
+  ;; The suite also runs the test.check engine, to compare the two.
   :test {:extra-paths ["test"]
-         :extra-deps {org.clojure/test.check {:mvn/version "1.1.1"}}
+         :extra-deps {io.github.chucklehead-dev/vibe.check.engine-test-check
+                      {:local/root "../engine-test-check"}}
          :main-opts ["-m" "vibe.check.engine.hegel-test-runner"]}}}

@@ -15,14 +15,14 @@ their engine, never the other way round.
 | Engine contract, preflight, native replay | `vibe.check.engine` |
 | Portable examples and their replay | `vibe.check.evidence` |
 | Replay identity | `vibe.check.identity` (SHA-256 in `vibe.check.digest`) |
-| test.check engine | `vibe.check.engine.test-check` |
+| test.check engine | `vibe.check.engine.test-check`, in `modules/engine-test-check` |
 | Hegel engine | `vibe.check.engine.hegel`, in `modules/engine-hegel` (depends on jolt-hegel) |
 | Conformance corpus and suite | `vibe.check.conformance.{corpus,suite}` |
 
-Run this repository's tests with `bb test`, `jolt -M:test` or
-`clojure -M:test`. They qualify the test.check engine and every
-engine-independent rule. `modules/engine-hegel` runs the same suite against
-Hegel and test.check together.
+The core's tests (`bb test`, `jolt -M:test`, `clojure -M:test`) cover every
+engine-independent rule with a stub engine. Each module under `modules/`
+qualifies its engine with the conformance suite; `modules/engine-hegel` runs
+Hegel and test.check together. See [backends](BACKENDS.md).
 
 ## Running a property
 
@@ -143,7 +143,7 @@ the predicates in `vibe.check.result` (`explain-run`, `run?`, `trial?`, `pass?`,
 ```clojure
 {:vibe.check/result 1
  :status            :pass | :fail | :exhausted | :unsupported | :error
- :engine            {:id :hegel :version "jolt-hegel/0.11.0 libhegel/0.53.7"}
+ :engine            {:id :hegel :version "jolt-hegel/0.11.0 libhegel/0.53.7" :host :jolt}
  :property          {:origin "codec/roundtrip" :fingerprint "<sha256>" :revision "2"?}
  :requires          #{...}          ; declared
  :capabilities-used #{...}          ; actually exercised
@@ -254,7 +254,10 @@ so Hegel's own provenance check is a second guard.
 
 ## Engine contract
 
-Engines are plain maps, not protocols, so they can be built on any host:
+Engines are plain maps, not protocols, so they can be built on any host. An
+engine value describes the engine on the host it was built on, so
+`:capabilities` may differ by host and by configuration as well as by engine;
+run results record the host under `[:engine :host]`.
 
 ```clojure
 {:id :hegel
@@ -314,7 +317,7 @@ checks:
   engine or version before running the property; engines without it say so.
 
 Engine-specific behaviour stays in each adapter's own tests: the test.check
-attempt budget (`:max-discard-ratio`) here, and Hegel's characterization,
+attempt budget (`:max-discard-ratio`) in `modules/engine-test-check`, and Hegel's characterization,
 `:search-space` completion and replay-bundle provenance in `modules/engine-hegel`.
 
 ## Deliberately out of scope

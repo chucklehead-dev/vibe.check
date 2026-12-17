@@ -1,5 +1,8 @@
 # Relationship with jolt-hegel
 
+vibe.check is the common testing interface; jolt-hegel is one of its backends
+(see [backends](BACKENDS.md)).
+
 The dependency runs one way and stays that way: vibe.check's Hegel engine
 module (`modules/engine-hegel`) depends on jolt-hegel. jolt-hegel never depends
 on vibe.check.

@@ -6,4 +6,6 @@
  :tasks
  {setup-native {:task ((requiring-resolve 'hegel.install/-main) "setup")}
   test {:extra-paths ["test"]
+        :extra-deps {io.github.chucklehead-dev/vibe.check.engine-test-check
+                     {:local/root "../engine-test-check"}}
         :task (exec 'vibe.check.engine.hegel-test-runner/-main)}}}

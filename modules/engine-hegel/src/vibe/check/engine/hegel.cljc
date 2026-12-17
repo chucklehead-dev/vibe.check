@@ -34,6 +34,20 @@
   "Capabilities of an engine built with a deployment identity."
   (conj base-capabilities :native-replay))
 
+(def qualified-hosts
+  "Hosts on which this module's conformance suite runs in CI. jolt-hegel also
+  runs on ClojureCLR and jank; the engine reports the same capabilities there
+  until it is qualified on them."
+  #{:jolt :bb :jvm})
+
+(defn capabilities-on
+  "Capabilities on `host` with `config`. This is where a capability that
+  jolt-hegel cannot offer on some host (for example native replay or
+  observations on an experimental host) is withdrawn, so a property that needs
+  it is refused at preflight on that host only."
+  [_host config]
+  (if (:hegel-sha config) capabilities base-capabilities))
+
 (def compilers
   {:integer (fn [[_ lo hi] _] (g/integer lo hi))
    :boolean (fn [_ _] (g/boolean))
@@ -216,7 +230,7 @@
          replay? (some? (:hegel-sha config))]
      (cond-> {:id :hegel
               :version engine-version
-              :capabilities (if replay? capabilities base-capabilities)
+              :capabilities (capabilities-on (hegel-host/runtime) config)
               :compile compile-generator
               :run (fn [prop compiled opts] (run config prop compiled opts))}
        replay?

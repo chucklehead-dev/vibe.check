@@ -1,9 +1,12 @@
 # vibe.check
 
-A Clojure-family property-testing API with a small common contract and explicit
-engine capabilities. A property author picks an engine; the engine compiles the
-property's generators, runs trials, and returns structured evidence as plain
-data.
+One property-testing interface for the Clojure family, with many backends.
+Properties, generators and results are written once against vibe.check, and
+each backend runs them with whatever it can do on its host: test.check,
+jolt-hegel (Hegel on Jolt, Babashka, JVM and later jank, ClojureCLR and
+ClojureScript), and later hegel-clj on the JVM. Backends differ in features,
+and each one reports its capabilities, so a property that needs something a
+backend lacks is refused clearly instead of failing.
 
 ```clojure
 (require '[vibe.check :as check]
@@ -21,19 +24,15 @@ data.
 ;; => {:vibe.check/result 1 :status :pass :completion :trials ...}
 ```
 
-The same property runs unchanged on any engine that supports what it uses.
-Operations inside a trial that only some engines can do, such as drawing a
-value mid-test with `prop/draw!`, are declared with `:requires` and refused
-clearly by an engine that lacks them, never reported as a failure.
+The core (`vibe.check`, `gen`, `property`, results, replay, the conformance
+suite) depends on nothing. Each backend is a module under `modules/`:
 
-## Engines
-
-| Engine | Namespace | Ships in |
+| Engine | Module | Depends on |
 | --- | --- | --- |
-| test.check | `vibe.check.engine.test-check` | this library (needs `org.clojure/test.check`; Babashka bundles it) |
-| Hegel | `vibe.check.engine.hegel` | [`modules/engine-hegel`](modules/engine-hegel) (depends on [jolt-hegel](https://github.com/chucklehead-dev/jolt-hegel)) |
+| test.check | [`modules/engine-test-check`](modules/engine-test-check) | `org.clojure/test.check` (Babashka bundles it) |
+| Hegel | [`modules/engine-hegel`](modules/engine-hegel) | [jolt-hegel](https://github.com/chucklehead-dev/jolt-hegel) |
 
-Hegel adds mid-trial draws, `target!`, events, observations and native replay.
+See [backends](docs/BACKENDS.md) for the capability matrix by engine and host.
 
 ## Status
 
@@ -50,6 +49,7 @@ bb test
 jolt -M:test
 clojure -M:test
 
+cd modules/engine-test-check && bb test                 # test.check engine
 cd modules/engine-hegel && bb setup-native && bb test   # Hegel engine
 ```
 

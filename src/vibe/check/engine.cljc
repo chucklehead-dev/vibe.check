@@ -1,7 +1,12 @@
 (ns vibe.check.engine
   "The coarse engine contract, the shared run driver and native replay.
 
-  An engine is a plain map, not a protocol, so it can be built on any host:
+  An engine is a plain map, not a protocol, so it can be built on any host.
+  It describes the engine as it runs on the current host: one backend can offer
+  different capabilities on different hosts (or with different configuration),
+  so adapters compute :capabilities when the engine value is built rather than
+  per backend. Run results record the host under [:engine :host].
+
 
     {:id            keyword
      :version       string or nil
@@ -25,7 +30,7 @@
   "Fields every run result carries."
   [engine prop]
   {:vibe.check/result result/result-version
-   :engine {:id (:id engine) :version (:version engine)}
+   :engine {:id (:id engine) :version (:version engine) :host (host/runtime)}
    :property (identity/of prop)
    :requires (:requires prop)
    :capabilities-used #{}

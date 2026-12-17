@@ -1,20 +1,17 @@
 (ns vibe.check.test-runner
-  "Runs every vibe.check test namespace and exits non-zero on any failure."
+  "Runs the core's tests and exits non-zero on any failure. Engines are
+  qualified in their own modules under modules/."
   (:require [clojure.test :as t]
             [vibe.check.api-test]
-            [vibe.check.conformance-test]
             [vibe.check.digest-test]
             [vibe.check.replay-test]
-            [vibe.check.result-test]
-            [vibe.check.test-check-test]))
+            [vibe.check.result-test]))
 
 (def namespaces
   '[vibe.check.digest-test
     vibe.check.result-test
     vibe.check.replay-test
-    vibe.check.api-test
-    vibe.check.test-check-test
-    vibe.check.conformance-test])
+    vibe.check.api-test])
 
 (defn -main [& _]
   (let [{:keys [fail error]} (apply t/run-tests namespaces)]
