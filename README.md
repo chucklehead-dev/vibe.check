@@ -37,9 +37,10 @@ See [backends](docs/BACKENDS.md) for the capability matrix by engine and host.
 ## Status
 
 v0.1 in progress: generators, properties, results, portable and native replay,
-and a conformance suite that every engine adapter runs. Runs on Babashka, Jolt
-and JVM Clojure. `clojure.test` reporting, trace and history checks, stateful
-models and Malli generators come next. See [the contract](docs/CONTRACT.md) and
+and a conformance suite that every engine adapter runs. Runs on Babashka, Jolt,
+JVM Clojure and nbb (ClojureScript on Node; Hegel engine only so far).
+`clojure.test` reporting, trace and history checks, stateful models and Malli
+generators come next. See [the contract](docs/CONTRACT.md) and
 [how vibe.check relates to jolt-hegel](docs/ROADMAP.md).
 
 ## Development

@@ -1,12 +1,14 @@
 (ns vibe.check.host
-  "The small host seam vibe.check needs on Jolt, Babashka, JVM Clojure, CLR and
-  jank: which runtime is running, and how to catch every throwable.")
+  "The small host seam vibe.check needs on Jolt, Babashka, JVM Clojure, CLR,
+  jank and ClojureScript (nbb): which runtime is running, and how to catch every throwable.")
 
 (defn runtime []
   #?(:cljr :clr
      :jolt :jolt
      :bb :bb
      :jank :jank
+     :org.babashka/nbb :nbb
+     :cljs :cljs
      :clj :jvm))
 
 (defmacro try-catch-all
@@ -21,6 +23,7 @@
         (list* 'catch
                #?(:cljr 'System.Exception
                   :jank 'cpp/jank.runtime.object_ref
+                  :cljs :default
                   :default 'Throwable)
                binding
                catch-forms)))
@@ -30,4 +33,5 @@
   [value]
   #?(:cljr (instance? System.Exception value)
      :jank (some? (ex-data value))
+     :cljs (instance? js/Error value)
      :default (instance? Throwable value)))

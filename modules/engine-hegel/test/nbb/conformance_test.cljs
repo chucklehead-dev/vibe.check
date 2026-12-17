@@ -1,0 +1,37 @@
+(ns conformance-test
+  "vibe.check's conformance suite on the Hegel engine on nbb, where jolt-hegel
+  reaches libhegel through koffi. test.check is not run here, so the checks
+  that compare engines see Hegel alone.
+
+  Run from this directory with JOLT_HEGEL set to a jolt-hegel checkout at the
+  commit deps.edn pins: `npm ci && npm test`."
+  (:require [clojure.test :as t]
+            [vibe.check.engine :as engine]
+            [vibe.check.gen :as gen]
+            [vibe.check.property :as prop]
+            [hegel.generator :as g]
+            [vibe.check.conformance.suite :as suite]
+            [vibe.check.engine.hegel :as hegel]))
+
+;; The same fixed deployment identity as the JVM-family conformance test.
+(def engine
+  (hegel/engine {:hegel-sha "0123456789abcdef0123456789abcdef01234567"
+                 :runtime {:version "conformance" :os "conformance" :arch "conformance"}}))
+
+(def config
+  {:engines [engine]
+   :run-opts {:trials 100 :seed 7}
+   :native {:hegel {:generator (g/integer 0 3)
+                    :valid? #(and (integer? %) (<= 0 % 3))}}})
+
+(suite/deftests config)
+
+(t/deftest runs-on-nbb
+  (t/is (= :nbb (get-in (engine/check engine
+                                      (prop/for-all {:id "nbb/host"} [n (gen/integer 0 3)]
+                                        (<= 0 n 3)))
+                        [:engine :host]))))
+
+(let [{:keys [fail error]} (t/run-tests 'conformance-test)]
+  (when (pos? (+ fail error))
+    (set! (.-exitCode js/process) 1)))

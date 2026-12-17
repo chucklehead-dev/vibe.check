@@ -32,18 +32,20 @@ there.
 
 | Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb) | test.check: ClojureScript | hegel-clj: JVM |
 | --- | --- | --- | --- | --- | --- | --- |
-| generated bindings, `assume!` | yes | yes | not qualified | planned | planned | planned |
-| `:shrinking` | yes | yes (Hegel native) | not qualified | planned | planned | planned |
-| `:portable-replay` | yes | yes | not qualified | planned | planned | planned |
-| `:draw-during-trial` | no | yes | not qualified | planned | no | planned |
-| `:target` | no | yes | not qualified | planned | no | planned |
-| `:events`, `:observations` | no | yes | not qualified | planned | no | planned |
-| `:native-replay` | no | with a deployment identity | not qualified | planned | no | planned |
+| generated bindings, `assume!` | yes | yes | not qualified | yes | planned | planned |
+| `:shrinking` | yes | yes (Hegel native) | not qualified | yes (Hegel native) | planned | planned |
+| `:portable-replay` | yes | yes | not qualified | yes | planned | planned |
+| `:draw-during-trial` | no | yes | not qualified | yes | no | planned |
+| `:target` | no | yes | not qualified | yes | no | planned |
+| `:events`, `:observations` | no | yes | not qualified | yes | no | planned |
+| `:native-replay` | no | with a deployment identity | not qualified | with a deployment identity | no | planned |
 
-The core itself runs on Babashka, Jolt and JVM Clojure. It is written in
-portable `.cljc`, including its SHA-256, so that ClojureCLR, jank and
-ClojureScript hosts can follow. ClojureScript support is being designed
-separately.
+The core itself runs on Babashka, Jolt, JVM Clojure and nbb. It is written in
+portable `.cljc`, including its SHA-256, so that ClojureCLR, jank and other
+ClojureScript hosts can follow. On nbb, jolt-hegel reaches libhegel through
+koffi; it runs on Linux in this repository's CI (see `test/nbb` and
+`modules/engine-hegel/test/nbb`). There, 64-bit draws past 2^53 arrive as the
+nearest double, and test.check has not been run yet.
 
 ## Adding a backend
 
