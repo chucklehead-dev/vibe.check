@@ -5,10 +5,16 @@
 
   A property receives one argument: a map from keyword binding names to
   generated values. Trial-context operations (draw!, target!, event!, observe!,
-  assume!) go through the engine that runs the trial; each one names the
-  capability it needs. A property that uses an operation other than assume!
-  declares it in :requires so that an incapable engine can refuse the property
-  before any trial runs."
+  assume!, and any engine-specific operation an adapter defines) go through the
+  engine that runs the trial; each one needs a capability, so that an incapable
+  engine can refuse the property before any trial runs.
+
+  Requirements are declared in one uniform way: a var's metadata under
+  :vibe.check/requires names the capabilities that calling it needs. The core
+  operations carry it, adapters put it on their own operations, and helpers get
+  it from `defhelper` or by hand. `for-all` reads it at macro time: it resolves
+  every symbol in its body and fills in :requires from what those vars declare.
+  An explicit :requires replaces the inferred set."
   (:require [vibe.check.gen :as gen]
             [vibe.check.host :as host]
             [vibe.check.result :as result]))
@@ -37,8 +43,8 @@
     (when-not (gen/generator? d) (usage! "binding value must be a generator description" {:binding k})))
   (when-not (apply distinct? (cons ::sentinel (map first bindings)))
     (usage! "binding names must be distinct" {:bindings (mapv first bindings)}))
-  (when-not (and (set? requires) (every? result/capabilities requires))
-    (usage! "property :requires must be a set of known capabilities"
+  (when-not (and (set? requires) (every? result/capability? requires))
+    (usage! "property :requires must be a set of capabilities: core ones or qualified engine-specific keywords"
             {:requires requires :known result/capabilities}))
   (when-not (or (nil? revision) (string? revision))
     (usage! "property :revision must be a string" {:revision revision}))
@@ -49,12 +55,68 @@
            :fn f}
     revision (assoc :revision revision)))
 
+;; ---------------------------------------------------------------------------
+;; Requirement inference
+
+(def requires-key
+  "Var metadata key naming the capabilities that calling the var needs."
+  :vibe.check/requires)
+
+(defn- form-symbols
+  "Every symbol in `form` outside quoted forms, in order, with repeats."
+  [form]
+  (cond
+    (symbol? form) [form]
+    (and (seq? form) (= 'quote (first form))) []
+    (coll? form) (mapcat form-symbols form)
+    :else []))
+
+(defn- resolve-var [locals sym]
+  (when-not (contains? locals sym)
+    (let [v (host/try-catch-all (resolve sym) _ nil)]
+      (when (var? v) v))))
+
+(defn infer-requires
+  "The capabilities that `form` needs, from the :vibe.check/requires metadata
+  of every var its symbols resolve to in *ns* (at macro time, the namespace
+  being compiled). `locals` is a
+  set or map (such as a macro's &env) of local names that shadow vars.
+
+  This is static and conservative in one direction only: a symbol that names a
+  declaring var counts wherever it appears (a call, a function passed as a
+  value, an untaken branch). It cannot see a gated operation reached through a
+  value it does not name: a function from a map or an argument, `resolve`, a
+  plain helper with no metadata, or a macro that introduces the call in its
+  expansion. The runtime backstop covers those."
+  ([form] (infer-requires #{} form))
+  ([locals form]
+   (into #{}
+         (comp (distinct)
+               (keep #(resolve-var locals %))
+               (mapcat #(get (meta %) requires-key)))
+         (form-symbols form))))
+
+(defn- macro-locals
+  "Local names visible to a macro, or nil when inference cannot run: on
+  ClojureScript the macro runs in Clojure and cannot resolve cljs vars."
+  [env]
+  (when-not (contains? env :ns)
+    (set (keys env))))
+
+(defn with-requires
+  "Property options with `inferred` as :requires unless the author declared
+  :requires, which then replaces inference. Called by `for-all` expansions."
+  [opts inferred]
+  (if (contains? opts :requires) opts (assoc opts :requires inferred)))
+
 (defmacro for-all
   "Familiar binding syntax over `property`.
 
     (for-all {:id \"codec/roundtrip\"} [user user-gen] (= user (decode (encode user))))
 
-  Binding symbols become keyword keys of the binding map the body receives."
+  Binding symbols become keyword keys of the binding map the body receives.
+  :requires is inferred from the body (see `infer-requires`); give it in opts
+  to replace the inferred set."
   [opts bindings & body]
   (when-not (and (vector? bindings) (even? (count bindings)))
     (throw (ex-info "for-all requires an even binding vector" {:type ::invalid-property})))
@@ -63,8 +125,31 @@
     (doseq [s syms]
       (when-not (simple-symbol? s)
         (throw (ex-info "for-all binds simple symbols" {:type ::invalid-property :binding s}))))
-    `(property (assoc ~opts :bindings ~(mapv (fn [[s g]] [(keyword s) g]) pairs))
-               (fn [{:keys ~syms}] ~@body))))
+    (let [inferred (if-let [locals (macro-locals &env)]
+                     (infer-requires (into locals syms) (vec body))
+                     #{})]
+      `(property (assoc (with-requires ~opts ~inferred)
+                        :bindings ~(mapv (fn [[s g]] [(keyword s) g]) pairs))
+                 (fn [{:keys ~syms}] ~@body)))))
+
+(defmacro defhelper
+  "`defn` for a function meant to be called inside a property body. Its
+  :vibe.check/requires metadata is inferred from its own body, so properties
+  and other helpers that call it inherit what it needs:
+
+    (defhelper draw-keys [n] (vec (repeatedly n #(draw! (gen/integer 0 9)))))
+    ;; (meta #'draw-keys) => {:vibe.check/requires #{:draw-during-trial} ...}
+
+  :vibe.check/requires given on the name or in the attr-map replaces the
+  inferred set, as an explicit :requires does on a property."
+  [name & fdecl]
+  (let [inferred (if-let [locals (macro-locals &env)]
+                   (infer-requires (conj locals name) (vec fdecl))
+                   #{})]
+    `(defn ~(if (contains? (meta name) requires-key)
+              name
+              (vary-meta name assoc requires-key inferred))
+       ~@fdecl)))
 
 ;; ---------------------------------------------------------------------------
 ;; Control signals. They are ex-info values with a reserved :type so every
@@ -91,7 +176,15 @@
       (throw (ex-info (str operation " called outside a property trial")
                       {:type ::no-trial :operation operation}))))
 
-(defn- op! [capability operation & args]
+(defn trial-op!
+  "Run the trial operation that `capability` names on the current engine, or
+  throw the unsupported control signal when the engine has none. `operation` is
+  the operation's symbol for reports. Adapters build engine-specific
+  operations on this and declare the capability in the var's metadata:
+
+    (defn span! {:vibe.check/requires #{:hegel/span}} [label f]
+      (prop/trial-op! :hegel/span 'span! label f))"
+  [capability operation & args]
   (let [{:keys [ops used]} (current-trial operation)]
     (swap! used conj capability)
     (if-let [f (get ops capability)]
@@ -100,24 +193,28 @@
 
 (defn draw!
   "Draw from a generator description in the middle of a trial."
+  {:vibe.check/requires #{:draw-during-trial}}
   ([g] (draw! g nil))
   ([g label]
    (when-not (gen/generator? g)
      (throw (ex-info "draw! needs a generator description" {:type ::invalid-property})))
-   (op! :draw-during-trial 'draw! g label)))
+   (trial-op! :draw-during-trial 'draw! g label)))
 
 (defn assume!
-  "Discard this trial unless condition is truthy."
+  "Discard this trial unless condition is truthy. Every engine offers :assume,
+  so it needs no declaration and carries no requirement."
   [condition]
-  (op! :assume 'assume! (boolean condition)))
+  (trial-op! :assume 'assume! (boolean condition)))
 
 (defn target!
+  {:vibe.check/requires #{:target}}
   ([score] (target! score ""))
-  ([score label] (op! :target 'target! score label)))
+  ([score label] (trial-op! :target 'target! score label)))
 
-(defn event! [label] (op! :events 'event! label))
+(defn event! {:vibe.check/requires #{:events}} [label] (trial-op! :events 'event! label))
 
-(defn observe! [value label] (op! :observations 'observe! value label))
+(defn observe! {:vibe.check/requires #{:observations}} [value label]
+  (trial-op! :observations 'observe! value label))
 
 (defn require-capability!
   "Assert inside a body that the running engine offers capability."

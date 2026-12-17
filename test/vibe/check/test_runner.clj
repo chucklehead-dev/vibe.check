@@ -4,6 +4,7 @@
   (:require [clojure.test :as t]
             [vibe.check.api-test]
             [vibe.check.digest-test]
+            [vibe.check.infer-test]
             [vibe.check.replay-test]
             [vibe.check.result-test]))
 
@@ -11,6 +12,7 @@
   '[vibe.check.digest-test
     vibe.check.result-test
     vibe.check.replay-test
+    vibe.check.infer-test
     vibe.check.api-test])
 
 (defn -main [& _]

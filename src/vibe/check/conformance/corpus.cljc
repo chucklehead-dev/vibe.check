@@ -25,6 +25,24 @@
 
 (defn- id [suffix] (str domain-id suffix))
 
+;; Helpers for the inference entries.
+
+(p/defhelper draw-elements
+  "Draws n elements mid-trial; defhelper records :draw-during-trial."
+  [n]
+  (vec (repeatedly n #(p/draw! (gen/integer 0 9) "element"))))
+
+(defn score!
+  "Declares its requirement by hand, as any helper or adapter operation can."
+  {:vibe.check/requires #{:target}}
+  [x]
+  (p/target! x "score"))
+
+(def opaque-ops
+  "Operations held as values. for-all sees only this var, which declares
+  nothing, so a property that draws through it is undetectable statically."
+  {:draw p/draw!})
+
 (def entries
   [;; -- Domain validity and correlated inputs ---------------------------------
    {:id :scalar-domain
@@ -128,16 +146,76 @@
 
    ;; -- Capabilities ---------------------------------------------------------------
    {:id :undeclared-draw
-    ;; Fails on every trial that reaches the draw, so an engine that turned the
-    ;; refusal into a verdict would report :fail.
+    ;; The draw is reached through a value, so for-all cannot infer it and the
+    ;; runtime backstop must catch it. Fails on every trial that reaches the
+    ;; draw, so an engine that turned the refusal into a verdict would report
+    ;; :fail.
     :property (for-all {:id (id "undeclared-draw")} [x (gen/integer 0 10)]
-                (let [y (p/draw! (gen/integer 0 10) "y")]
+                (let [y ((:draw opaque-ops) (gen/integer 0 10) "y")]
                   (< (+ x y) 0)))
     :expect {:capabilities #{:draw-during-trial}
              :with {:status :fail :discards :none :failure-kind :falsified}
              :without {:status :unsupported :discards :none
                        :unsupported {:phase :trial :capabilities #{:draw-during-trial}
                                      :operation 'draw!}}}}
+
+   {:id :overridden-draw
+    ;; An explicit :requires replaces inference, even when it leaves out a
+    ;; capability the body visibly uses; the backstop then applies.
+    :property (for-all {:id (id "overridden-draw") :requires #{}} [x (gen/integer 0 10)]
+                (< (+ x (p/draw! (gen/integer 0 10) "y")) 0))
+    :expect {:capabilities #{:draw-during-trial}
+             :with {:status :fail :discards :none :failure-kind :falsified}
+             :without {:status :unsupported :discards :none
+                       :unsupported {:phase :trial :capabilities #{:draw-during-trial}
+                                     :operation 'draw!}}}}
+
+   {:id :inferred-draw
+    ;; No :requires: for-all infers :draw-during-trial from the body, so an
+    ;; incapable engine refuses at preflight without running it.
+    :property (for-all {:id (id "inferred-draw")} [n (gen/integer 0 5)]
+                (invoked! :inferred-draw)
+                (let [v (vec (repeatedly n #(p/draw! (gen/integer 0 9) "element")))]
+                  (and (= n (count v)) (every? #(<= 0 % 9) v))))
+    :expect {:capabilities #{:draw-during-trial}
+             :with {:status :pass :discards :none}
+             :without :preflight-refusal}
+    :never-invoked-without-capabilities true}
+
+   {:id :inferred-trial-ops
+    :property (for-all {:id (id "inferred-trial-ops")} [x (gen/integer 0 100)]
+                (invoked! :inferred-trial-ops)
+                (p/target! x "x")
+                (p/event! (if (even? x) "even" "odd"))
+                (p/observe! x "x")
+                true)
+    :expect {:capabilities #{:target :events :observations}
+             :with {:status :pass :discards :none}
+             :without :preflight-refusal}
+    :never-invoked-without-capabilities true}
+
+   {:id :helper-draw
+    ;; The draw happens in a defhelper, which records the requirement on its
+    ;; var; the property inherits it from there.
+    :property (for-all {:id (id "helper-draw")} [n (gen/integer 0 5)]
+                (invoked! :helper-draw)
+                (let [v (draw-elements n)]
+                  (and (= n (count v)) (every? #(<= 0 % 9) v))))
+    :expect {:capabilities #{:draw-during-trial}
+             :with {:status :pass :discards :none}
+             :without :preflight-refusal}
+    :never-invoked-without-capabilities true}
+
+   {:id :metadata-helper-target
+    ;; A plain defn that declares its requirement in var metadata by hand.
+    :property (for-all {:id (id "metadata-helper-target")} [x (gen/integer 0 100)]
+                (invoked! :metadata-helper-target)
+                (score! x)
+                true)
+    :expect {:capabilities #{:target}
+             :with {:status :pass :discards :none}
+             :without :preflight-refusal}
+    :never-invoked-without-capabilities true}
 
    {:id :declared-draw
     :property (for-all {:id (id "declared-draw") :requires #{:draw-during-trial}}
