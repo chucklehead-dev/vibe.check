@@ -7,3 +7,4 @@ target/
 .DS_Store
 .hegel-lib/
 node_modules/
+.test.check/

@@ -30,22 +30,29 @@ Cells show the capabilities that a module's CI qualifies through the
 conformance suite. "Planned" and "not qualified" mean the suite has not run
 there.
 
-| Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb) | test.check: ClojureScript | hegel-clj: JVM (CI: Linux amd64) |
+| Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb) | test.check: ClojureScript (nbb) | hegel-clj: JVM (CI: Linux amd64) |
 | --- | --- | --- | --- | --- | --- | --- |
-| generated bindings, `assume!` | yes | yes | not qualified | yes | planned | yes |
-| `:shrinking` | yes | yes (Hegel native) | not qualified | yes (Hegel native) | planned | yes (Hegel native) |
-| `:portable-replay` | yes | yes | not qualified | yes | planned | yes |
+| generated bindings, `assume!` | yes | yes | not qualified | yes | yes | yes |
+| `:shrinking` | yes | yes (Hegel native) | not qualified | yes (Hegel native) | yes | yes (Hegel native) |
+| `:portable-replay` | yes | yes | not qualified | yes | yes | yes |
 | `:draw-during-trial` | no | yes | not qualified | yes | no | yes |
 | `:target` | no | yes | not qualified | yes | no | yes |
 | `:events`, `:observations` | no | yes | not qualified | yes | no | no (hegel-java 0.11 has neither) |
 | `:native-replay` | no | with a deployment identity | not qualified | with a deployment identity | no | yes (hegel-java reproduce blobs) |
+| `:async-trial` | no (no promises) | no | not qualified | not yet | yes | no (no promises) |
 
 The core itself runs on Babashka, Jolt, JVM Clojure and nbb. It is written in
 portable `.cljc`, including its SHA-256, so that ClojureCLR, jank and other
 ClojureScript hosts can follow. On nbb, jolt-hegel reaches libhegel through
 koffi; it runs on Linux in this repository's CI (see `test/nbb` and
 `modules/engine-hegel/test/nbb`). There, 64-bit draws past 2^53 arrive as the
-nearest double, and test.check has not been run yet.
+nearest double.
+
+test.check runs on nbb from its source, with one namespace replaced (see
+`modules/engine-test-check/README.md`). For a given seed within JavaScript's
+safe integers (±(2^53−1); larger seeds are refused there) it draws the same
+values as on Babashka and the JVM, and the conformance suite passes with the
+same counts as on Babashka.
 
 The two Hegel engines share Hegel's search and shrinking but not their
 bindings, so they agree on verdicts and differ in detail. jolt-hegel records

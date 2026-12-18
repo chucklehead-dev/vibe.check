@@ -1,8 +1,9 @@
 (ns vibe.check.test-check-test
   "test.check adapter behaviour that the shared suite leaves engine-defined."
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.test :as t :refer [deftest is]]
             [vibe.check :as check]
             [vibe.check.conformance.corpus :as corpus]
+            #?(:cljs [vibe.check.gen :as gen])
             [vibe.check.engine.test-check :as test-check]
             [vibe.check.property :as p]
             [vibe.check.result :as r]))
@@ -26,5 +27,23 @@
     (is (= :trials (:completion result)))))
 
 (deftest test-check-capabilities
-  (is (= #{:assume :shrinking :portable-replay} (check/capabilities test-check/engine)))
+  (is (= #?(:cljs #{:assume :shrinking :portable-replay :async-trial}
+            :default #{:assume :shrinking :portable-replay})
+         (check/capabilities test-check/engine)))
   (is (not (check/supports? test-check/engine :draw-during-trial))))
+
+#?(:cljs
+   (deftest an-async-failure-that-does-not-reproduce-is-an-error
+     ;; As in the synchronous run, the reported inputs are re-evaluated.
+     (t/async done
+       (let [calls (atom 0)
+             flaky (p/for-all {:id "tc/flaky-async" :async? true} [x (gen/integer 0 10)]
+                     (js/Promise.resolve (not= 1 (swap! calls inc))))]
+         (-> (check/check-async {:engine test-check/engine :trials 20 :seed 7} flaky)
+             (.then (fn [result]
+                      (is (= [] (r/explain-run result)))
+                      (is (= :error (:status result)))
+                      (is (= "failure did not reproduce on re-evaluation"
+                             (get-in result [:error :message])))))
+             (.catch (fn [e] (is (nil? e))))
+             (.then done))))))

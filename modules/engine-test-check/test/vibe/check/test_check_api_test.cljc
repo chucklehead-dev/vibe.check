@@ -28,7 +28,7 @@
 (deftest there-is-no-default-engine
   (is (= ::check/no-engine
          (:type (ex-data (try (check/check roundtrip)
-                              (catch #?(:cljr Exception :default Throwable) e e)))))))
+                              (catch #?(:cljr Exception :cljs :default :default Throwable) e e)))))))
 
 (deftest a-failure-yields-a-portable-example
   (let [prop (prop/for-all {:id "api/threshold"} [x (gen/integer 0 1000)] (< x 500))

@@ -281,6 +281,118 @@
              (evidence/replay-portable prop (evidence/portable-example result)))))))
 
 ;; ---------------------------------------------------------------------------
+;; Asynchronous trials
+
+#?(:cljs
+   (def ^:private unawaited
+     "The semantic outcome of a body whose promise nobody awaits."
+     {:status :unsupported :discards :none
+      :unsupported {:phase :trial :capabilities #{:async-trial} :operation 'promise}}))
+
+(defn check-never-awaits [config]
+  (testing "check refuses a property declared :async? on every engine, before any trial"
+    (doseq [eng (:engines config)]
+      (let [calls (atom 0)
+            prop (for-all {:id "async/declared" :async? true} [x (gen/integer 0 3)]
+                   (swap! calls inc)
+                   (<= 0 x 3))
+            result (run config eng prop)]
+        (is (= [] (r/explain-run result)) (str (:id eng)))
+        (is (= {:status :unsupported :discards :none
+                :unsupported {:phase :preflight :capabilities #{:async-trial}}}
+               (r/semantic-outcome result))
+            (str (:id eng)))
+        (is (zero? @calls) (str (:id eng))))))
+  #?(:cljs
+     (testing "a body that returns a promise to check is :unsupported, never a verdict"
+       (doseq [eng (:engines config)]
+         (let [prop (for-all {:id "async/undeclared"} [x (gen/integer 0 3)]
+                      (js/Promise.resolve false))
+               result (run config eng prop)]
+           (is (= [] (r/explain-run result)) (str (:id eng)))
+           (is (= unawaited (r/semantic-outcome result)) (str (:id eng))))))))
+
+#?(:cljs
+   (defn- later
+     "A promise of `value` that settles on a later turn of the event loop."
+     [value]
+     (js/Promise. (fn [resolve] (js/setTimeout #(resolve value) 0)))))
+
+#?(:cljs
+   (def ^:private async-entries
+     "Asynchronous counterparts of corpus entries: id, property, expected
+     semantic outcome on an engine with :async-trial, and a counterexample
+     predicate for failing ones."
+     [{:id :async-pass
+       :property (for-all {:id "async/pass" :async? true} [x (gen/integer 0 1000)]
+                   (.then (later x) #(<= 0 % 1000)))
+       :expect {:status :pass :discards :none}}
+      {:id :async-falsified
+       :property (for-all {:id "async/falsified" :async? true} [x (gen/integer 0 1000)]
+                   (.then (later x) #(< % 500)))
+       :expect {:status :fail :discards :none :failure-kind :falsified}
+       :counterexample? (fn [{:keys [x]}] (<= 500 x 1000))}
+      {:id :async-rejected
+       :property (for-all {:id "async/rejected" :async? true} [x (gen/integer 0 100)]
+                   (.then (later x)
+                          (fn [x] (when (> x 10) (throw (ex-info "too big" {:x x}))) true)))
+       :expect {:status :fail :discards :none :failure-kind :thrown}
+       :counterexample? (fn [{:keys [x]}] (<= 11 x 100))}
+      {:id :async-assume-after-await
+       :property (for-all {:id "async/assume" :async? true} [x (gen/integer 0 9)]
+                   (.then (later x) (fn [x] (p/assume! (even? x)) (even? x))))
+       :expect {:status :pass :discards :some}}]))
+
+#?(:cljs
+   (defn- each-in-turn
+     "Call (f item) for each item, each after the promise of the one before has
+     settled. Returns a promise."
+     [f items]
+     (reduce (fn [prior item] (.then prior #(f item))) (js/Promise.resolve nil) items)))
+
+#?(:cljs
+   (defn async-trials
+     "The checks for :async-trial, run through check-async. Returns a promise;
+     deftests runs it as an asynchronous clojure.test test on ClojureScript."
+     [config]
+     (each-in-turn
+      (fn [[eng entry]]
+        (let [label (str (:id entry) " on " (:id eng))]
+          (.then (engine/check-async eng (:property entry) (run-opts config))
+                 (fn [result]
+                   (testing label
+                     (is (= [] (r/explain-run result)))
+                     (is (= (:trials (run-opts config)) (get-in result [:counts :requested])))
+                     (if (engine/supports? eng :async-trial)
+                       (do
+                         (is (= (:expect entry) (r/semantic-outcome result)))
+                         (when (r/pass? result) (is (= :trials (:completion result))))
+                         (when-let [ok? (:counterexample? entry)]
+                           (is (ok? (get-in result [:failure :original :bindings])))
+                           (is (ok? (get-in result [:failure :minimal :bindings])))))
+                       (is (= {:status :unsupported :discards :none
+                               :unsupported {:phase :preflight :capabilities #{:async-trial}}}
+                              (r/semantic-outcome result)))))))))
+      (for [eng (:engines config) entry async-entries] [eng entry]))))
+
+#?(:cljs
+   (defn async-undeclared-promises-are-reported
+     "Undeclared, a body's promise is awaited where the engine can, with a
+     warning; elsewhere the run is :unsupported, as under check."
+     [config]
+     (each-in-turn
+      (fn [eng]
+        (let [prop (for-all {:id "async/undeclared"} [x (gen/integer 0 9)] (later true))]
+          (.then (engine/check-async eng prop (run-opts config))
+                 (fn [result]
+                   (testing (str (:id eng))
+                     (if (engine/supports? eng :async-trial)
+                       (is (= [{:kind :undeclared-capabilities :capabilities #{:async-trial}}]
+                              (:warnings result)))
+                       (is (= unawaited (r/semantic-outcome result)))))))))
+      (:engines config))))
+
+;; ---------------------------------------------------------------------------
 ;; clojure.test integration and reporting
 
 (defn- published
@@ -405,6 +517,7 @@
    #'native-replay-reproduces-and-checks-identity
    #'engines-without-native-replay-say-so
    #'portable-replay-of-a-draw-is-unsupported
+   #'check-never-awaits
    #'clojure-test-assertions-decide-trials
    #'each-status-reports-to-clojure-test
    #'defspec-options-reach-the-engine
@@ -420,11 +533,30 @@
         e
         (is (nil? e) (str (:name (meta check)) " threw"))))))
 
+(def async-checks
+  "Checks that return a promise; ClojureScript only."
+  #?(:cljs [#'async-trials #'async-undeclared-promises-are-reported] :default []))
+
+#?(:cljs
+   (defn run-async-check
+     "Run an asynchronous check inside the caller's async deftest, then `done`."
+     [check config done]
+     (-> (js/Promise.resolve nil)
+         (.then #(check config))
+         (.catch (fn [e] (is (nil? e) (str (:name (meta check)) " threw"))))
+         (.then (fn [_] (done))))))
+
 (defmacro deftests
-  "Define one deftest per suite check, each running it against `config`."
+  "Define one deftest per suite check, each running it against `config`. On
+  ClojureScript the asynchronous checks become async tests."
   [config]
   `(do
      ~@(for [check checks
              :let [n (:name (meta check))]]
          `(deftest ~(symbol (str "conformance-" n))
-            (~(symbol "vibe.check.conformance.suite" (str n)) ~config)))))
+            (~(symbol "vibe.check.conformance.suite" (str n)) ~config)))
+     ~@(for [check async-checks
+             :let [n (:name (meta check))]]
+         `(deftest ~(symbol (str "conformance-" n))
+            (ct/async done#
+              (run-async-check ~(symbol "vibe.check.conformance.suite" (str n)) ~config done#))))))

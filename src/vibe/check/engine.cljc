@@ -13,10 +13,13 @@
      :capabilities  set of capabilities (vibe.check.result)
      :compile       (fn [description] engine-generator)  ; may refuse
      :run           (fn [prop compiled opts] run-result)  ; after preflight
+     :run-async     (fn [prop compiled opts] promise-of-run-result)
+                    ; optional, JavaScript hosts; offered with :async-trial
      :replay-native (fn [prop reference opts] replay-result) ; optional}
 
   `check` owns preflight: it validates :requires against :capabilities and
-  compiles every binding before the engine's :run is called."
+  compiles every binding before the engine's :run is called. `check-async` does
+  the same and then calls :run-async."
   (:require [vibe.check.gen :as gen]
             [vibe.check.host :as host]
             [vibe.check.identity :as identity]
@@ -119,17 +122,81 @@
 
 (defn requested-trials [opts] (or (:trials opts) default-trials))
 
+(defn- preflight
+  "The refusal or compile error that ends a run before any trial, or
+  {:compiled bindings}. `offered` is what this entry point can run."
+  [engine prop offered]
+  (let [missing (remove offered (:requires prop))]
+    (if (seq missing)
+      {:result (unsupported-result engine prop :preflight missing)}
+      (compile-bindings engine prop))))
+
+(defn- validate-opts!
+  "Throw for run options this host cannot honour."
+  [opts]
+  #?(:cljs
+     ;; A JavaScript number is exact only to 2^53; a larger seed would be
+     ;; rounded and silently draw what another seed draws on other hosts.
+     (when (and (contains? opts :seed) (not (js/Number.isSafeInteger (:seed opts))))
+       (throw (ex-info "a :seed on a JavaScript host must be an integer within ±(2^53-1)"
+                       {:type ::invalid-seed :seed (:seed opts)})))
+     :default opts))
+
 (defn check
   "Run prop on engine. Returns a version 1 run result; never throws for a
-  property verdict, an unsupported capability, or a broken generator."
+  property verdict, an unsupported capability, or a broken generator.
+
+  `check` never awaits, so it offers no :async-trial whatever the engine: a
+  property that declares it is refused at preflight, and a body that returns a
+  promise ends the run as :unsupported. Use `check-async` for those."
   ([engine prop] (check engine prop {}))
   ([engine prop opts]
-   (let [missing (remove (capabilities engine) (:requires prop))
-         result (if (seq missing)
-                  (unsupported-result engine prop :preflight missing)
-                  (let [{:keys [compiled result]} (compile-bindings engine prop)]
-                    (or result ((:run engine) prop compiled opts))))]
+   (validate-opts! opts)
+   (let [{:keys [compiled result]} (preflight engine prop (disj (capabilities engine) :async-trial))
+         result (or result ((:run engine) prop compiled opts))]
      (assoc-in result [:counts :requested] (requested-trials opts)))))
+
+#?(:cljs
+   (defonce ^:private async-run-active?
+     ;; Without AsyncLocalStorage: whether a check-async run is in flight.
+     (atom false)))
+
+#?(:cljs
+   (defn check-async
+     "Run prop on engine and return a promise of its run result. On an engine
+     with :async-trial (it supplies :run-async) a body may return a promise,
+     and its resolved value decides the trial. On any other engine this is
+     `check`, settled as a promise, so the same test code runs everywhere.
+     The promise rejects only where `check` would throw.
+
+     Where the host has AsyncLocalStorage (Node, so nbb, Bun and Deno), runs
+     may overlap or nest. Elsewhere one may be in flight: starting another
+     rejects at once with :vibe.check.engine/concurrent-async-run."
+     ([engine prop] (check-async engine prop {}))
+     ([engine prop opts]
+      (let [run (fn []
+                  (if-not (:run-async engine)
+                    (check engine prop opts)
+                    (let [{:keys [compiled result]} (preflight engine prop (capabilities engine))]
+                      (if result
+                        result
+                        ((:run-async engine) prop compiled opts)))))
+            guarded (fn []
+                      (validate-opts! opts)
+                      (cond
+                        (property/async-trials-isolated?) (run)
+                        @async-run-active?
+                        (throw (ex-info "another check-async run is in flight; without AsyncLocalStorage only one may run at a time"
+                                        {:type ::concurrent-async-run}))
+                        :else
+                        (do (reset! async-run-active? true)
+                            (-> (js/Promise.resolve nil)
+                                (.then (fn [_] (try (run) (catch :default e (js/Promise.reject e)))))
+                                (.then (fn [r] (reset! async-run-active? false) r)
+                                       (fn [e] (reset! async-run-active? false) (js/Promise.reject e)))))))]
+        (-> (property/async-local-ready)
+            (.then (fn [_] (try (guarded) (catch :default e (js/Promise.reject e)))))
+            (.then #(assoc-in % [:counts :requested] (requested-trials opts))))))))
 
 (defn undeclared
   "Trial capabilities the body used without declaring. :assume never needs a
