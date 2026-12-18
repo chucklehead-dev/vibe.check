@@ -86,9 +86,7 @@
                  (let [trial (host/try-catch-all
                                (evaluate bindings)
                                e
-                               (if (or (property/unsupported-signal? e)
-                                       (gen/invalid-generator? e)
-                                       (gen/unsupported-generator? e))
+                               (if (property/stop-signal? e)
                                  (do (reset! unsupported e) nil)
                                  (throw e)))]
                    (when (and trial (not @failed?))
@@ -109,21 +107,15 @@
                  (cond
                    (such-that-exhausted? e) ::such-that
                    ;; A bind result is validated while test.check generates.
-                   (or (gen/invalid-generator? e) (gen/unsupported-generator? e))
+                   (property/stop-signal? e)
                    (do (reset! unsupported e) ::stopped)
                    :else e))
         counts (select-keys @counters [:trials :passed :discarded])
         stopped @unsupported
         partial
         (cond
-          (and stopped (engine/generation-result eng prop stopped))
-          (engine/generation-result eng prop stopped)
-
           stopped
-          (assoc base :status :unsupported
-                 :unsupported {:phase :trial
-                               :capabilities #{(:capability (ex-data stopped))}
-                               :operation (:operation (ex-data stopped))})
+          (engine/stop-result eng prop stopped)
 
           (= ::such-that native)
           (assoc base :status :exhausted :discards :all :exhausted {:discard :generator})

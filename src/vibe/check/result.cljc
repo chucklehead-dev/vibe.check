@@ -208,7 +208,8 @@
         (not (keyword? (get-in run [:engine :id])))
         (conj (problem [:engine :id] "engine identity is required"))
 
-        (and (contains? (:engine run) :host) (not (keyword? (get-in run [:engine :host]))))
+        (and (map? (:engine run)) (contains? (:engine run) :host)
+             (not (keyword? (get-in run [:engine :host]))))
         (conj (problem [:engine :host] "engine :host must be a keyword such as :jvm or :jolt"))
 
         (not (and (set? (:requires run)) (every? capability? (:requires run))))

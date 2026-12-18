@@ -20,6 +20,7 @@
   (:require [vibe.check.gen :as gen]
             [vibe.check.host :as host]
             [vibe.check.identity :as identity]
+            [vibe.check.property :as property]
             [vibe.check.result :as result]))
 
 (defn capabilities [engine] (:capabilities engine))
@@ -89,6 +90,30 @@
              :unsupported {:phase :compile :capabilities #{}
                            :generator (gen/structure (:generator data))
                            :reason (:reason data)}))))
+
+(defn stop-result
+  "Run result for a stop signal (vibe.check.property/stop-signal?) that ended
+  a run: :unsupported for an undeclared operation or a foreign generator,
+  :error for a broken generator, a usage error or an inconclusive check.
+  Returns nil for any other error."
+  [engine prop e]
+  (let [data (ex-data e)]
+    (cond
+      (property/unsupported-signal? e)
+      (assoc (base-result engine prop)
+             :status :unsupported
+             :unsupported {:phase :trial
+                           :capabilities #{(:capability data)}
+                           :operation (:operation data)})
+
+      (or (gen/invalid-generator? e) (gen/unsupported-generator? e))
+      (generation-result engine prop e)
+
+      (or (property/usage-error? e) (property/inconclusive? e))
+      (error-result engine prop :run (or (ex-message e) "run stopped")
+                    (cond-> {:reason (if (property/usage-error? e) :usage :inconclusive)
+                             :type (:type data)}
+                      (:vibe.check/origin data) (assoc :origin (:vibe.check/origin data)))))))
 
 (def default-trials 100)
 

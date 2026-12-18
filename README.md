@@ -24,8 +24,40 @@ backend lacks is refused clearly instead of failing.
 ;; => {:vibe.check/result 1 :status :pass :completion :trials ...}
 ```
 
-The core (`vibe.check`, `gen`, `property`, results, replay, the conformance
-suite) depends on nothing. Each backend is a module under `modules/`:
+In a test suite, `defspec` and `check!` run properties as `clojure.test`
+tests, and `clojure.test` assertions in a body decide each trial:
+
+```clojure
+(require '[clojure.test :refer [deftest is use-fixtures]]
+         '[vibe.check.clojure-test :as vct :refer [check! defspec]]
+         '[vibe.check.trace :as trace])
+
+(use-fixtures :once (vct/options-fixture {:engine test-check/engine}))
+
+(defspec roundtrip 500
+  (prop/for-all {:id "codec/roundtrip"} [u user]
+    (= u (decode (encode u)))))
+
+(deftest sorting
+  (check! {:trials 200}
+    (prop/for-all {:id "sort/agrees"} [v (gen/vector (gen/integer 0 99))]
+      (is (= (sort v) (my-sort v))))))
+
+(defspec journal
+  (prop/for-all {:id "queue/journal"} [ops ops-gen]
+    (trace/check! (run-and-journal ops)
+                  [(trace/contiguous-sequence) (trace/closed-lifecycles)])))
+```
+
+A failing run reports its minimal example, its cause and how to replay it.
+`vibe.check.trace` and `vibe.check.history` check event traces and bounded
+operation histories (linearizability) inside any property, and
+`vibe.check.report` explains runs and counts them for suites with no test
+framework.
+
+The core (`vibe.check`, `gen`, `property`, results, replay, `clojure.test`
+integration, trace and history checks, reporting, the conformance suite)
+depends on nothing. Each backend is a module under `modules/`:
 
 | Engine | Module | Depends on |
 | --- | --- | --- |
@@ -37,9 +69,10 @@ See [backends](docs/BACKENDS.md) for the capability matrix by engine and host.
 ## Status
 
 v0.1 in progress: generators, properties, results, portable and native replay,
-and a conformance suite that every engine adapter runs. Runs on Babashka, Jolt
-and JVM Clojure. `clojure.test` reporting, trace and history checks, stateful
-models and Malli generators come next. See [the contract](docs/CONTRACT.md) and
+`clojure.test` integration (`check!`, `defspec`), trace and history checks,
+run reporting, and a conformance suite that every engine adapter runs. Runs on
+Babashka, Jolt and JVM Clojure. Stateful models and Malli generators come
+next. See [the contract](docs/CONTRACT.md) and
 [how vibe.check relates to jolt-hegel](docs/ROADMAP.md).
 
 ## Development

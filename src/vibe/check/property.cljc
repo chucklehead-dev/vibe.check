@@ -164,11 +164,36 @@
 (defn discard-signal [] (ex-info "trial discarded by assume!" {:type ::discard}))
 (defn discard-signal? [e] (= ::discard (:type (ex-data e))))
 
+(defn usage-error?
+  "True for a usage error: a broken test definition such as invalid options
+  to a trace or history check. It ends the run as :error, never :fail."
+  [e]
+  (true? (:vibe.check/usage-error? (ex-data e))))
+
+(defn inconclusive?
+  "True for an inconclusive check, such as a history search that ran out of
+  budget. It says nothing about the property, so it ends the run as :error."
+  [e]
+  (true? (:vibe.check/inconclusive? (ex-data e))))
+
+(defn stop-signal?
+  "True when `e` must end the whole run without becoming a verdict: an
+  unsupported operation, a broken or foreign generator description, a usage
+  error or an inconclusive check. Engines turn it into a run result with
+  vibe.check.engine/stop-result."
+  [e]
+  (or (unsupported-signal? e)
+      (gen/invalid-generator? e)
+      (gen/unsupported-generator? e)
+      (usage-error? e)
+      (inconclusive? e)))
+
 ;; ---------------------------------------------------------------------------
 ;; Trial context
 
 (def ^:dynamic *trial*
-  "Bound while a property body runs: {:engine id :ops {op-capability fn} :used atom}."
+  "Bound while a property body runs:
+  {:engine id :ops {op-capability fn} :used atom :propagate? fn}."
   nil)
 
 (defn- current-trial [operation]
@@ -216,6 +241,17 @@
 (defn observe! {:vibe.check/requires #{:observations}} [value label]
   (trial-op! :observations 'observe! value label))
 
+(defn control-signal?
+  "True when `e` is control flow that a callback running inside a property
+  body (a trace rule, a history model) must let through unchanged rather than
+  report as its own failure: a stop signal, a discard, or a signal the running
+  engine owns (its :propagate? predicate, such as Hegel's native assumption)."
+  [e]
+  (boolean
+   (or (stop-signal? e)
+       (discard-signal? e)
+       (when-let [propagate? (:propagate? *trial*)] (propagate? e)))))
+
 (defn require-capability!
   "Assert inside a body that the running engine offers capability."
   [capability]
@@ -239,16 +275,17 @@
   own control flow (overrun, native assumptions)."
   [prop bindings {:keys [engine ops capabilities used propagate?]
                   :or {propagate? (constantly false)}}]
-  (binding [*trial* {:engine engine :ops ops :capabilities capabilities :used used}]
+  (binding [*trial* {:engine engine :ops ops :capabilities capabilities :used used
+                     :propagate? propagate?}]
     (host/try-catch-all
       (if ((:fn prop) bindings)
         {:outcome :pass :bindings bindings}
         {:outcome :fail :bindings bindings :cause {:kind :falsified}})
       e
       (cond
-          (unsupported-signal? e) (throw e)
-          ;; A broken description is a definition problem, not a verdict.
-          (or (gen/invalid-generator? e) (gen/unsupported-generator? e)) (throw e)
+          ;; Refusals, broken descriptions, usage errors and inconclusive
+          ;; checks are not verdicts; the engine ends the run with them.
+          (stop-signal? e) (throw e)
           (discard-signal? e) {:outcome :discard :bindings bindings :discard :assumption}
           (propagate? e) (throw e)
           :else {:outcome :fail :bindings bindings :cause (thrown-cause e)}))))
