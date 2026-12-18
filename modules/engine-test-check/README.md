@@ -39,5 +39,11 @@ and a given seed draws the same values as on Babashka and the JVM. It also
 supplies `goog.string/isNumeric`, which nbb lacks and test.check's symbol
 generators call. It has been tested with test.check 1.1.1.
 
+On ClojureScript the engine also offers `:async-trial`: through
+`vibe.check/check-async` it awaits bodies that return promises. quick-check
+calls the body synchronously, so the engine drives test.check's generators the
+way quick-check does (same seed, random-state splits, sizes and shrink search).
+A seed draws the same inputs and shrinks to the same example either way.
+
 `test/nbb` runs this module's tests on nbb: `npm ci && npm test` there fetches
 test.check 1.1.1 from GitHub with git and runs them.

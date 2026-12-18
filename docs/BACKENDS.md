@@ -39,6 +39,7 @@ there.
 | `:target` | no | yes | not qualified | yes | no | planned |
 | `:events`, `:observations` | no | yes | not qualified | yes | no | planned |
 | `:native-replay` | no | with a deployment identity | not qualified | with a deployment identity | no | planned |
+| `:async-trial` | no (no promises) | no | not qualified | not yet | yes | no |
 
 The core itself runs on Babashka, Jolt, JVM Clojure and nbb. It is written in
 portable `.cljc`, including its SHA-256, so that ClojureCLR, jank and other

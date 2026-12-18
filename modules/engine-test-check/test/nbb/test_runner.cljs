@@ -9,8 +9,12 @@
             [vibe.check.test-check-api-test]
             [vibe.check.test-check-test]))
 
-(let [{:keys [fail error]} (t/run-tests 'vibe.check.test-check-api-test
-                                        'vibe.check.test-check-test
-                                        'vibe.check.conformance-test)]
+;; Async tests finish after run-tests returns, so take the verdict from the
+;; summary cljs.test reports at the end of the whole run.
+(defmethod t/report [::t/default :end-run-tests] [{:keys [fail error]}]
   (when (pos? (+ fail error))
     (set! (.-exitCode js/process) 1)))
+
+(t/run-tests 'vibe.check.test-check-api-test
+             'vibe.check.test-check-test
+             'vibe.check.conformance-test)

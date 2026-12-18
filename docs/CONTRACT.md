@@ -104,7 +104,8 @@ trial, and each needs a capability:
 | `observe!` | `:observations` | yes | no |
 
 Run and replay capabilities are `:shrinking` (both), `:portable-replay` (both;
-it needs no engine) and `:native-replay` (Hegel only).
+it needs no engine), `:native-replay` (Hegel only) and `:async-trial`
+(test.check on ClojureScript; see [asynchronous trials](#asynchronous-trials)).
 
 Capabilities are either core
 ones (the unqualified keywords in `vibe.check.result/capabilities`) or
@@ -255,6 +256,44 @@ ex-data (trace and history checks, captured `clojure.test` assertions). It
 must not contain generated values; engines that keep distinct failures apart,
 such as Hegel, use it to do so.
 
+### Asynchronous trials
+
+On ClojureScript a property body may return a promise. Its resolved value
+decides the trial, and a rejection is a thrown failure, or a discard or control
+signal when it carries one. Awaiting needs the `:async-trial` capability and
+the asynchronous entry point:
+
+```clojure
+(def fetches
+  (for-all {:id "client/roundtrip" :async? true} [id (gen/integer 1 99)]
+    (.then (fetch-user id) (fn [user] (= id (:id user))))))
+
+(.then (check/check-async {:engine test-check/engine} fetches)
+       (fn [result] (check/pass? result)))
+```
+
+* `:async? true` adds `:async-trial` to `:requires`, inferred or explicit.
+  Inference cannot see that a body returns a promise, so declare it.
+* `check-async` returns a promise of the run result. On an engine with
+  `:async-trial` it calls the engine's `:run-async`; on any other engine it is
+  `check`, settled as a promise, so the same test code runs on every engine.
+* `check` never awaits, so it offers no `:async-trial` on any engine: a
+  declared property is `:unsupported` at `:preflight`, and a body that returns
+  a promise ends the run as `:unsupported` at `:trial`, with `:operation
+  promise`. A promise is never read as a truthy `:pass`, and its rejection is
+  never left unhandled.
+* Under `check-async`, a capable engine awaits an undeclared promise and warns
+  with `:undeclared-capabilities #{:async-trial}`, as for any other operation.
+* Trial operations (`assume!`, `draw!` and the rest) work before and after the
+  body's awaits. Asynchronous runs therefore take turns: a `check-async` call
+  started while another is in flight waits for it.
+* Portable replay does not await: replaying an asynchronous example is
+  `:unsupported`, as it is for `draw!`.
+
+On nbb an error thrown inside a promise callback arrives wrapped in a
+`:sci/error`; the runner unwraps it, so assertions and signals behave as they do
+synchronously.
+
 ## Test suites
 
 `vibe.check.clojure-test` runs properties as `clojure.test` tests:
@@ -368,6 +407,7 @@ run results record the host under `[:engine :host]`.
  :capabilities #{...}
  :compile (fn [description] engine-generator)
  :run (fn [property compiled-bindings opts] run-result)
+ :run-async (fn [property compiled-bindings opts] promise)     ; optional, with :async-trial
  :replay-native (fn [property reference opts] replay-result)} ; optional
 ```
 
@@ -421,6 +461,10 @@ checks:
 * a failing trace rule or non-linearizable history is a shrinkable `:thrown`
   failure with a stable origin, `assume!` inside a rule discards, and usage
   errors and inconclusive history searches are `:error` at `:run`;
+* `check` refuses `:async?` properties on every engine and never reads a
+  returned promise as a verdict; on ClojureScript, `check-async` awaits
+  passing, falsified, rejected and discarding bodies on engines with
+  `:async-trial` (real counterexamples, as above) and refuses them elsewhere;
 * `clojure.test` assertions in a body decide each trial and only the minimal
   trial's failures are reported; every status becomes the expected
   `clojure.test` events; defspec options reach the engine; the counting runner

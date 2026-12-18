@@ -31,9 +31,11 @@
     :id        stable origin string; required for native replay identity
     :bindings  vector of [keyword description] pairs, drawn in order
     :requires  set of trial capabilities the body needs
+    :async?    true when the body may return a promise; adds :async-trial to
+               :requires (ClojureScript hosts, run with vibe.check/check-async)
     :revision  optional string; bump it when a function in a generator or the
                property body changes meaning without a structural change"
-  [{:keys [id bindings requires revision] :or {requires #{}}} f]
+  [{:keys [id bindings requires revision async?] :or {requires #{}}} f]
   (when-not (and (string? id) (seq id)) (usage! "property :id must be a non-empty string" {:id id}))
   (when-not (fn? f) (usage! "property body must be a function" {}))
   (when-not (and (vector? bindings) (every? #(and (vector? %) (= 2 (count %))) bindings))
@@ -48,10 +50,12 @@
             {:requires requires :known result/capabilities}))
   (when-not (or (nil? revision) (string? revision))
     (usage! "property :revision must be a string" {:revision revision}))
+  (when-not (or (nil? async?) (boolean? async?))
+    (usage! "property :async? must be a boolean" {:async? async?}))
   (cond-> {:vibe.check/property property-version
            :id id
            :bindings bindings
-           :requires requires
+           :requires (cond-> requires async? (conj :async-trial))
            :fn f}
     revision (assoc :revision revision)))
 
@@ -196,8 +200,16 @@
   {:engine id :ops {op-capability fn} :used atom :propagate? fn}."
   nil)
 
+(defonce ^:private async-trial
+  ;; The trial context of the asynchronous trial in flight. A binding of
+  ;; *trial* ends at the body's first await, so trial operations called after
+  ;; it find their context here. Runs that await take turns (see
+  ;; vibe.check.engine/check-async), so at most one is in flight.
+  (atom nil))
+
 (defn- current-trial [operation]
   (or *trial*
+      @async-trial
       (throw (ex-info (str operation " called outside a property trial")
                       {:type ::no-trial :operation operation}))))
 
@@ -262,33 +274,106 @@
 ;; ---------------------------------------------------------------------------
 ;; Evaluation
 
+(defn- type-name [e]
+  #?(:cljs (cond (instance? ExceptionInfo e) "cljs.core/ExceptionInfo"
+                 (instance? js/Error e) (.-name e)
+                 :else (str (type e)))
+     :default (str (type e))))
+
 (defn thrown-cause [e]
   {:kind :thrown
-   :type (str (type e))
+   :type (type-name e)
    :message (ex-message e)
    :data (ex-data e)})
+
+(defn thenable?
+  "True when `x` is a promise or other thenable: always false off JavaScript."
+  [x]
+  #?(:cljs (and (some? x) (fn? (.-then x)))
+     :default (do #_:clj-kondo/ignore x false)))
+
+(defn- value-outcome [bindings value]
+  (if value
+    {:outcome :pass :bindings bindings}
+    {:outcome :fail :bindings bindings :cause {:kind :falsified}}))
+
+(defn- thrown-outcome
+  "The trial outcome for an error the body raised, or a rethrow of a control
+  signal the engine owns."
+  [bindings e propagate?]
+  (cond
+    ;; Refusals, broken descriptions, usage errors and inconclusive checks are
+    ;; not verdicts; the engine ends the run with them.
+    (stop-signal? e) (throw e)
+    (discard-signal? e) {:outcome :discard :bindings bindings :discard :assumption}
+    (propagate? e) (throw e)
+    :else {:outcome :fail :bindings bindings :cause (thrown-cause e)}))
+
+(defn- unawaited-promise!
+  "A body returned a promise to a runner that does not await. Its value is not
+  a verdict (a promise is truthy, and a rejection would go unseen), so the run
+  ends as :unsupported for :async-trial."
+  [used promise]
+  ;; Node ends the process on an unhandled rejection; this one is reported as
+  ;; :unsupported instead.
+  #?(:cljs (.catch promise (fn [_] nil)) :default #_:clj-kondo/ignore promise)
+  (swap! used conj :async-trial)
+  (throw (unsupported-signal :async-trial 'promise)))
 
 (defn evaluate-trial
   "Run the property body once against `bindings` with the engine's trial
   operations. Returns a trial outcome map. Unsupported-capability signals and
   any error for which `propagate?` is true are rethrown, so engines keep their
-  own control flow (overrun, native assumptions)."
+  own control flow (overrun, native assumptions). A body that returns a promise
+  here is unsupported: see `evaluate-trial-async`."
   [prop bindings {:keys [engine ops capabilities used propagate?]
                   :or {propagate? (constantly false)}}]
   (binding [*trial* {:engine engine :ops ops :capabilities capabilities :used used
                      :propagate? propagate?}]
     (host/try-catch-all
-      (if ((:fn prop) bindings)
-        {:outcome :pass :bindings bindings}
-        {:outcome :fail :bindings bindings :cause {:kind :falsified}})
+      (let [value ((:fn prop) bindings)]
+        (if (thenable? value)
+          (unawaited-promise! used value)
+          (value-outcome bindings value)))
       e
-      (cond
-          ;; Refusals, broken descriptions, usage errors and inconclusive
-          ;; checks are not verdicts; the engine ends the run with them.
-          (stop-signal? e) (throw e)
-          (discard-signal? e) {:outcome :discard :bindings bindings :discard :assumption}
-          (propagate? e) (throw e)
-          :else {:outcome :fail :bindings bindings :cause (thrown-cause e)}))))
+      (thrown-outcome bindings e propagate?))))
+
+#?(:cljs
+   (defn evaluate-trial-async
+     "Like `evaluate-trial`, but awaits a body that returns a promise: its
+     resolved value decides the trial, and a rejection is a thrown failure
+     (or a control signal). Returns a promise of the trial outcome, which
+     rejects where `evaluate-trial` would throw. Trial operations work before
+     and after the body's awaits. Only one asynchronous trial may be in flight
+     at a time; engines run them through vibe.check.engine/check-async, which
+     takes turns."
+     [prop bindings {:keys [engine ops capabilities used propagate?]
+                     :or {propagate? (constantly false)}}]
+     (let [ctx {:engine engine :ops ops :capabilities capabilities :used used
+                :propagate? propagate?}
+           settle (fn [] (reset! async-trial nil))]
+       (when (some? @async-trial)
+         (throw (ex-info "another asynchronous vibe.check trial is in flight"
+                         {:type ::invalid-property :vibe.check/usage-error? true})))
+       (reset! async-trial ctx)
+       (-> (js/Promise.
+            (fn [resolve reject]
+              (try
+                (let [value (binding [*trial* ctx] ((:fn prop) bindings))]
+                  (if (thenable? value)
+                    (do (swap! used conj :async-trial)
+                        (.then value resolve reject))
+                    (resolve value)))
+                (catch :default e (reject e)))))
+           (.then (fn [value] (settle) (value-outcome bindings value))
+                  (fn [e]
+                    (settle)
+                    (let [e (host/unwrap-error e)]
+                      ;; Reject rather than throw: nbb would wrap an error
+                      ;; thrown here, hiding the control signal from the engine.
+                      (if (or (stop-signal? e) (propagate? e))
+                        (js/Promise.reject e)
+                        (thrown-outcome bindings e propagate?)))))))))
 
 (defn replay-example
   "Portable replay: re-run a concrete example against the property, with no

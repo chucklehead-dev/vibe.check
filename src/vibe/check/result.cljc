@@ -51,11 +51,13 @@
   Assumptions:
     :assume             assume! inside the property body
   Run and replay:
+    :async-trial        await a body that returns a promise (JavaScript hosts,
+                        through vibe.check/check-async)
     :shrinking          minimise a failing example
     :native-replay      reproduce a failure from an engine-specific reference
     :portable-replay    re-run a concrete example (always engine-independent)"
   #{:draw-during-trial :target :events :observations :assume
-    :shrinking :native-replay :portable-replay})
+    :async-trial :shrinking :native-replay :portable-replay})
 
 (def trial-capabilities
   "Capabilities that a property body can exercise through the trial context."

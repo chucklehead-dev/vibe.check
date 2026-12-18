@@ -26,5 +26,7 @@
     (is (= :trials (:completion result)))))
 
 (deftest test-check-capabilities
-  (is (= #{:assume :shrinking :portable-replay} (check/capabilities test-check/engine)))
+  (is (= #?(:cljs #{:assume :shrinking :portable-replay :async-trial}
+            :default #{:assume :shrinking :portable-replay})
+         (check/capabilities test-check/engine)))
   (is (not (check/supports? test-check/engine :draw-during-trial))))

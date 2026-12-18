@@ -45,6 +45,18 @@
    (let [{:keys [engine] :as opts} (options opts)]
      (engine/check engine prop (dissoc opts :engine)))))
 
+#?(:cljs
+   (defn check-async
+     "Like `check`, but returns a promise of the run result, and on an engine
+     with :async-trial a body may return a promise: its resolved value decides
+     the trial. Declare such a property with `:async? true` (or :requires
+     #{:async-trial}). On an engine without :async-trial it runs as `check`
+     would. ClojureScript hosts only."
+     ([prop] (check-async {} prop))
+     ([opts prop]
+      (let [{:keys [engine] :as opts} (options opts)]
+        (engine/check-async engine prop (dissoc opts :engine))))))
+
 (defn capabilities [engine] (engine/capabilities engine))
 (defn supports? [engine capability] (engine/supports? engine capability))
 
