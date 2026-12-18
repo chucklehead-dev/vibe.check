@@ -267,11 +267,18 @@
   "Call `f` with no arguments while the current trial's operations are
   `overrides` merged over its own. Library code that runs a part of a body
   under its own rules uses it: vibe.check.stateful turns assume! inside a
-  rule into a rejection of that rule. `f` must not return a promise."
-  [overrides f]
-  (let [ctx (current-trial 'with-trial-ops)]
-    (binding [*trial* (update ctx :ops merge overrides)]
-      (f))))
+  rule into a rejection of that rule. `propagate?`, when given, names the
+  signals those operations throw, so `control-signal?` lets them through
+  code that wraps errors. `f` must not return a promise."
+  ([overrides f] (with-trial-ops overrides nil f))
+  ([overrides propagate? f]
+   (let [ctx (current-trial 'with-trial-ops)
+         outer (:propagate? ctx)]
+     (binding [*trial* (cond-> (update ctx :ops merge overrides)
+                         propagate? (assoc :propagate? (if outer
+                                                         (fn [e] (or (propagate? e) (outer e)))
+                                                         propagate?)))]
+       (f)))))
 
 (defn trial-ops
   "The operations the current trial offers, keyed by capability."
