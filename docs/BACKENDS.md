@@ -30,11 +30,11 @@ Cells show the capabilities that a module's CI qualifies through the
 conformance suite. "Planned" and "not qualified" mean the suite has not run
 there.
 
-| Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb) | test.check: ClojureScript | hegel-clj: JVM |
+| Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb) | test.check: ClojureScript (nbb) | hegel-clj: JVM |
 | --- | --- | --- | --- | --- | --- | --- |
-| generated bindings, `assume!` | yes | yes | not qualified | yes | planned | planned |
-| `:shrinking` | yes | yes (Hegel native) | not qualified | yes (Hegel native) | planned | planned |
-| `:portable-replay` | yes | yes | not qualified | yes | planned | planned |
+| generated bindings, `assume!` | yes | yes | not qualified | yes | yes | planned |
+| `:shrinking` | yes | yes (Hegel native) | not qualified | yes (Hegel native) | yes | planned |
+| `:portable-replay` | yes | yes | not qualified | yes | yes | planned |
 | `:draw-during-trial` | no | yes | not qualified | yes | no | planned |
 | `:target` | no | yes | not qualified | yes | no | planned |
 | `:events`, `:observations` | no | yes | not qualified | yes | no | planned |
@@ -45,7 +45,12 @@ portable `.cljc`, including its SHA-256, so that ClojureCLR, jank and other
 ClojureScript hosts can follow. On nbb, jolt-hegel reaches libhegel through
 koffi; it runs on Linux in this repository's CI (see `test/nbb` and
 `modules/engine-hegel/test/nbb`). There, 64-bit draws past 2^53 arrive as the
-nearest double, and test.check has not been run yet.
+nearest double.
+
+test.check runs on nbb from its source, with one namespace replaced (see
+`modules/engine-test-check/README.md`). For a given seed it draws the same
+values as on Babashka and the JVM, and the conformance suite passes with the
+same counts as on Babashka.
 
 ## Adding a backend
 

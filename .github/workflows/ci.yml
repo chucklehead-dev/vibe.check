@@ -197,6 +197,8 @@ jobs:
             directory: test/nbb
           - suite: Hegel engine
             directory: modules/engine-hegel/test/nbb
+          - suite: test.check engine
+            directory: modules/engine-test-check/test/nbb
     defaults:
       run:
         working-directory: ${{ matrix.directory }}
