@@ -94,10 +94,14 @@
 (defn- with-context [message run]
   (str (when-not (str/blank? message) (str message "\n")) (report/explain run)))
 
+(defn- print-skip [run]
+  (println "SKIP" (report/headline run))
+  (doseq [line (report/details run)] (println " " line)))
+
 (defn- skip! [run]
-  (binding [*out* ct/*test-out*]
-    (println "SKIP" (report/headline run))
-    (doseq [line (report/details run)] (println " " line))))
+  ;; cljs.test has no *test-out*: its reports print through *print-fn*.
+  #?(:cljs (print-skip run)
+     :default (binding [*out* ct/*test-out*] (print-skip run))))
 
 (defn report!
   "Publish `run` to clojure.test and return it. opts: :on-unsupported, and

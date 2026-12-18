@@ -353,8 +353,9 @@
         (let [out (atom nil)
               events (published
                       #(reset! out (with-out-str
-                                     (binding [ct/*test-out* *out*]
-                                       (vct/report! {:on-unsupported :skip} result)))))]
+                                     #?(:cljs (vct/report! {:on-unsupported :skip} result)
+                                        :default (binding [ct/*test-out* *out*]
+                                                   (vct/report! {:on-unsupported :skip} result))))))]
           (is (= [] events) "a skipped run makes no assertion")
           (is (str/starts-with? @out "SKIP UNSUPPORTED")))))))
 

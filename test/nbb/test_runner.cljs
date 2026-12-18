@@ -1,17 +1,28 @@
 (ns test-runner
-  "vibe.check's core tests on nbb. Run from this directory with
-  `npm ci && npm test`."
+  "vibe.check's core tests on nbb: the same namespaces as
+  vibe.check.test-runner. Run from this directory with `npm ci && npm test`."
   (:require [clojure.test :as t]
             [vibe.check.api-test]
+            [vibe.check.clojure-test-test]
             [vibe.check.digest-test]
+            [vibe.check.history-test]
             [vibe.check.infer-test]
             [vibe.check.replay-test]
-            [vibe.check.result-test]))
+            [vibe.check.report-test]
+            [vibe.check.result-test]
+            [vibe.check.trace-test]))
 
-(let [{:keys [fail error]} (t/run-tests 'vibe.check.api-test
-                                        'vibe.check.digest-test
-                                        'vibe.check.infer-test
-                                        'vibe.check.replay-test
-                                        'vibe.check.result-test)]
+(def namespaces
+  '[vibe.check.digest-test
+    vibe.check.result-test
+    vibe.check.replay-test
+    vibe.check.infer-test
+    vibe.check.api-test
+    vibe.check.trace-test
+    vibe.check.history-test
+    vibe.check.report-test
+    vibe.check.clojure-test-test])
+
+(let [{:keys [fail error]} (apply t/run-tests namespaces)]
   (when (pos? (+ fail error))
     (set! (.-exitCode js/process) 1)))

@@ -96,4 +96,4 @@
 
 (deftest invalid-defspec-options-are-usage-errors
   (is (p/usage-error? (try (vct/spec-options :many)
-                           (catch #?(:cljr Exception :default Throwable) e e)))))
+                           (catch #?(:cljr Exception :cljs :default :default Throwable) e e)))))
