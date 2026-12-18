@@ -29,8 +29,10 @@
   Invalid options, an envelope with another identity and a malformed envelope
   are usage errors: inside a property the run ends as :error, never :fail.
   Event failures keep vibe.check.trace's taxonomy and bounded evidence."
-  (:require [vibe.check.internal.event-id :as event-id]
+  (:require [vibe.check.host :as host]
+            [vibe.check.internal.event-id :as event-id]
             [vibe.check.internal.validation :as validation]
+            [vibe.check.property :as property]
             [vibe.check.trace :as trace]))
 
 (def option-keys #{:max-events :sequence-start})
@@ -105,7 +107,16 @@
   would accept every event vector, so anything but a non-empty sequence of
   trace rules is an invalid contract."
   [contract opts]
-  (let [rules ((:rules contract) opts)]
+  (let [rules (host/try-catch-all
+                ((:rules contract) opts)
+                e
+                (if (property/control-signal? e)
+                  (throw e)
+                  (throw (ex-info "an event contract's :rules builder threw"
+                                  {:type ::invalid-contract
+                                   validation/usage-key true
+                                   :contract (contract-identity contract)}
+                                  e))))]
     (when-not (and (sequential? rules) (seq rules) (every? trace/rule? rules))
       (validation/usage-error! ::invalid-contract
                                "an event contract's :rules must build a non-empty sequence of trace rules"

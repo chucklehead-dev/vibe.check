@@ -183,7 +183,18 @@
                (assoc ops :rules (fn [_] []))
                (assoc ops :rules (fn [_] [:not-a-rule]))
                (assoc ops :rules (fn [_] (trace/contiguous-sequence)))]]
-      (is (= ::contract/invalid-contract (:type (error-data #(contract/check-events! c one-return))))))))
+      (is (= ::contract/invalid-contract (:type (error-data #(contract/check-events! c one-return)))))))
+  (testing "a builder that throws is an invalid contract, a usage error that keeps the cause"
+    (let [e (error-of #(contract/check-events! (assoc ops :rules (fn [_] (throw (ex-info "builder bug" {:x 1}))))
+                                               one-return))]
+      (is (= ::contract/invalid-contract (:type (ex-data e))))
+      (is (p/usage-error? e))
+      (is (= (contract/contract-identity ops) (:contract (ex-data e))))
+      (is (= {:x 1} (ex-data (ex-cause e))))))
+  (testing "control signals from a builder pass through"
+    (let [signal (p/discard-signal)]
+      (is (identical? signal (error-of #(contract/check-events! (assoc ops :rules (fn [_] (throw signal)))
+                                                                one-return)))))))
 
 (deftest semantic-failures-retain-bounded-event-evidence
   (let [events (assoc-in one-return [1 :seq] 3)
