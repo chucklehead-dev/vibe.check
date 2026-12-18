@@ -16,7 +16,7 @@ the FFI hosts. The testing semantics built on top of it belong in vibe.check.
 | jolt-hegel today | Intended home | Status in vibe.check |
 | --- | --- | --- |
 | `hegel.trace`, `hegel.history` | `vibe.check.trace`, `vibe.check.history` | has its own version |
-| `hegel.event-contract` | engine-independent operation-event profile | not started |
+| `hegel.event-contract` | `vibe.check.event-contract`, same `hegel.operation-events` id and revision ([details](EVENT_CONTRACT.md)) | has its own version |
 | `hegel.report` | `vibe.check.report` | has its own version |
 | `hegel.check.results` | `vibe.check.result` | has its own version |
 | `hegel.clojure-test`, `hegel.check.clojure-test` | `vibe.check.clojure-test` (`check!`, `defspec`) | has its own version |
