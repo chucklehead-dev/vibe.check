@@ -12,17 +12,14 @@
             [vibe.check.result-test]
             [vibe.check.trace-test]))
 
-(def namespaces
-  '[vibe.check.digest-test
-    vibe.check.result-test
-    vibe.check.replay-test
-    vibe.check.infer-test
-    vibe.check.api-test
-    vibe.check.trace-test
-    vibe.check.history-test
-    vibe.check.report-test
-    vibe.check.clojure-test-test])
-
-(let [{:keys [fail error]} (apply t/run-tests namespaces)]
+(let [{:keys [fail error]} (t/run-tests 'vibe.check.digest-test
+                                        'vibe.check.result-test
+                                        'vibe.check.replay-test
+                                        'vibe.check.infer-test
+                                        'vibe.check.api-test
+                                        'vibe.check.trace-test
+                                        'vibe.check.history-test
+                                        'vibe.check.report-test
+                                        'vibe.check.clojure-test-test)]
   (when (pos? (+ fail error))
     (set! (.-exitCode js/process) 1)))
