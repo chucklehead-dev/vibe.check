@@ -285,8 +285,16 @@ the asynchronous entry point:
 * Under `check-async`, a capable engine awaits an undeclared promise and warns
   with `:undeclared-capabilities #{:async-trial}`, as for any other operation.
 * Trial operations (`assume!`, `draw!` and the rest) work before and after the
-  body's awaits. Asynchronous runs therefore take turns: a `check-async` call
-  started while another is in flight waits for it.
+  body's awaits. Each asynchronous trial runs in its own async context
+  (`AsyncLocalStorage`, in Node and so nbb, Bun and Deno): code the body did
+  not start, such as an unrelated timer, gets no trial context, and runs may
+  overlap or nest. A JavaScript host without it keeps one shared context: there
+  a second `check-async` while one is in flight rejects at once with
+  `:vibe.check.engine/concurrent-async-run`, and code that runs while a trial
+  awaits can reach its context.
+* On JavaScript hosts a `:seed` must be a safe integer (within ±(2^53−1));
+  `check` and `check-async` throw `:vibe.check.engine/invalid-seed` for any
+  other, because a larger number would be rounded to a different seed.
 * Portable replay does not await: replaying an asynchronous example is
   `:unsupported`, as it is for `draw!`.
 

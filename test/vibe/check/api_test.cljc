@@ -115,3 +115,64 @@
                       (is (= 7 (get-in result [:counts :requested])))))
              (.catch (fn [e] (is (nil? e))))
              (.then done))))))
+
+#?(:cljs
+   (deftest javascript-hosts-refuse-seeds-they-cannot-represent
+     (is (= ::engine/invalid-seed
+            (:type (ex-data (try (check/check {:engine stub :seed 9007199254740993} p)
+                                 (catch :default e e))))))
+     (is (= :pass (:status (check/check {:engine stub :seed 9007199254740991} p))))
+     (t/async done
+       (-> (check/check-async {:engine async-stub :seed 1.5} p)
+           (.then (fn [_] (is false "an unsafe seed was accepted"))
+                  (fn [e] (is (= ::engine/invalid-seed (:type (ex-data e))))))
+           (.then done)))))
+
+#?(:cljs
+   (deftest async-trials-nest-and-keep-their-context-to-themselves
+     (t/async done
+       (let [later (fn [v] (js/Promise. (fn [resolve] (js/setTimeout #(resolve v) 0))))
+             pause (fn [ms] (js/Promise. (fn [resolve] (js/setTimeout resolve ms))))
+             ambient (atom [])
+             inner (prop/for-all {:id "api/inner" :async? true} [x (gen/integer 0 1)] (later true))
+             outer (prop/for-all {:id "api/outer" :async? true} [x (gen/integer 0 1)]
+                     (-> (pause 20)
+                         (.then (fn [_] (check/check-async {:engine async-stub} inner)))
+                         (.then (fn [r]
+                                  ;; The outer trial's context survives the nested run.
+                                  (prop/assume! true)
+                                  (= :pass (:status r))))))]
+         ;; A timer no trial started fires while the outer trial awaits.
+         (js/setTimeout #(swap! ambient conj
+                                (try (prop/assume! true) :reached
+                                     (catch :default e (:type (ex-data e)))))
+                        5)
+         (-> (check/check-async {:engine async-stub} outer)
+             (.then (fn [result]
+                      (is (prop/async-trials-isolated?))
+                      (is (= :pass (:status result)) "a nested check-async completes")
+                      (is (= [::prop/no-trial] @ambient))))
+             (.catch (fn [e] (is (nil? e))))
+             (.then done))))))
+
+#?(:cljs
+   (deftest without-async-local-storage-one-async-run-may-be-in-flight
+     ;; Browsers lack AsyncLocalStorage; simulate that host by hiding it.
+     (t/async done
+       (let [als @#'prop/async-local
+             set-als! (fn [v] #_:clj-kondo/ignore (alter-var-root #'prop/async-local (constantly v)))
+             later (fn [v] (js/Promise. (fn [resolve] (js/setTimeout #(resolve v) 0))))
+             slow (prop/for-all {:id "api/slow" :async? true} [x (gen/integer 0 1)] (later true))]
+         (set-als! nil)
+         (-> (js/Promise.all
+              #js [(check/check-async {:engine async-stub} slow)
+                   (.catch (check/check-async {:engine async-stub} slow)
+                           (fn [e] (:type (ex-data e))))])
+             (.then (fn [results]
+                      (is (not (prop/async-trials-isolated?)))
+                      (is (= :pass (:status (aget results 0))))
+                      (is (= ::engine/concurrent-async-run (aget results 1)))
+                      (check/check-async {:engine async-stub} slow)))
+             (.then (fn [result] (is (= :pass (:status result)) "a later run proceeds")))
+             (.catch (fn [e] (is (nil? e))))
+             (.then (fn [_] (set-als! als) (done))))))))

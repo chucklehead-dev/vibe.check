@@ -35,7 +35,9 @@ nbb --classpath <vibe.check>/modules/engine-test-check/nbb:<test.check>/src/main
 test.check's wrapper around `goog.math.Long`. nbb is an advanced-compiled
 build, so the Closure library's method names are renamed and that wrapper
 cannot call them. The replacement does the same 64-bit arithmetic on BigInt,
-and a given seed draws the same values as on Babashka and the JVM. It also
+and a given seed draws the same values as on Babashka and the JVM. That holds
+for seeds within JavaScript's safe integers, ±(2^53−1); vibe.check refuses a
+larger seed on JavaScript hosts, since it would be rounded to another one. It also
 supplies `goog.string/isNumeric`, which nbb lacks and test.check's symbol
 generators call. It has been tested with test.check 1.1.1.
 

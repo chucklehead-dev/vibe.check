@@ -200,16 +200,33 @@
   {:engine id :ops {op-capability fn} :used atom :propagate? fn}."
   nil)
 
-(defonce ^:private async-trial
-  ;; The trial context of the asynchronous trial in flight. A binding of
-  ;; *trial* ends at the body's first await, so trial operations called after
-  ;; it find their context here. Runs that await take turns (see
-  ;; vibe.check.engine/check-async), so at most one is in flight.
-  (atom nil))
+#?(:cljs
+   (defonce ^:private async-local
+     ;; A binding of *trial* ends at an async body's first await. Where the
+     ;; host has AsyncLocalStorage (Node, and so nbb, Bun and Deno), each
+     ;; asynchronous trial runs in its own async context, so trial operations
+     ;; after an await find it and code the body did not start does not.
+     (when-let [get-module (some-> js/globalThis .-process .-getBuiltinModule)]
+       (when-let [hooks (.call get-module js/process "node:async_hooks")]
+         (when-let [ctor (.-AsyncLocalStorage hooks)]
+           (new ctor))))))
+
+#?(:cljs
+   (defonce ^:private async-trial
+     ;; Without AsyncLocalStorage: the context of the one asynchronous trial
+     ;; allowed in flight. Any code that runs while it awaits can see it.
+     (atom nil)))
+
+#?(:cljs
+   (defn async-trials-isolated?
+     "True when asynchronous trials run in their own async contexts, so runs
+     may overlap or nest. Otherwise one may be in flight at a time."
+     []
+     (some? async-local)))
 
 (defn- current-trial [operation]
   (or *trial*
-      @async-trial
+      #?(:cljs (if async-local (.getStore async-local) @async-trial))
       (throw (ex-info (str operation " called outside a property trial")
                       {:type ::no-trial :operation operation}))))
 
@@ -344,22 +361,23 @@
      resolved value decides the trial, and a rejection is a thrown failure
      (or a control signal). Returns a promise of the trial outcome, which
      rejects where `evaluate-trial` would throw. Trial operations work before
-     and after the body's awaits. Only one asynchronous trial may be in flight
-     at a time; engines run them through vibe.check.engine/check-async, which
-     takes turns."
+     and after the body's awaits. See `async-trials-isolated?`: without
+     AsyncLocalStorage a second trial while one is in flight is a usage error."
      [prop bindings {:keys [engine ops capabilities used propagate?]
                      :or {propagate? (constantly false)}}]
      (let [ctx {:engine engine :ops ops :capabilities capabilities :used used
                 :propagate? propagate?}
-           settle (fn [] (reset! async-trial nil))]
-       (when (some? @async-trial)
-         (throw (ex-info "another asynchronous vibe.check trial is in flight"
-                         {:type ::invalid-property :vibe.check/usage-error? true})))
-       (reset! async-trial ctx)
+           call #(binding [*trial* ctx] ((:fn prop) bindings))
+           settle (fn [] (when-not async-local (reset! async-trial nil)))]
+       (when-not async-local
+         (when (some? @async-trial)
+           (throw (ex-info "another asynchronous vibe.check trial is in flight; without AsyncLocalStorage only one may run at a time"
+                           {:type ::concurrent-async-trial :vibe.check/usage-error? true})))
+         (reset! async-trial ctx))
        (-> (js/Promise.
             (fn [resolve reject]
               (try
-                (let [value (binding [*trial* ctx] ((:fn prop) bindings))]
+                (let [value (if async-local (.run async-local ctx call) (call))]
                   (if (thenable? value)
                     (do (swap! used conj :async-trial)
                         (.then value resolve reject))

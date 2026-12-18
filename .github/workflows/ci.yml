@@ -221,5 +221,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      # The test.check module's tests load test.check from source; keep the
+      # checkout of the pinned commit between runs (fetch_test_check.mjs
+      # verifies the commit and refetches on a mismatch).
+      - name: Cache test.check source
+        if: matrix.suite == 'test.check engine'
+        uses: actions/cache@v4
+        with:
+          path: modules/engine-test-check/test/nbb/.test.check
+          key: test.check-${{ hashFiles('modules/engine-test-check/test/nbb/fetch_test_check.mjs') }}
       - run: npm ci
       - run: npm test

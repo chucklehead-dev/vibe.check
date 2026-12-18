@@ -49,7 +49,8 @@ koffi; it runs on Linux in this repository's CI (see `test/nbb` and
 nearest double.
 
 test.check runs on nbb from its source, with one namespace replaced (see
-`modules/engine-test-check/README.md`). For a given seed it draws the same
+`modules/engine-test-check/README.md`). For a given seed within JavaScript's
+safe integers (±(2^53−1); larger seeds are refused there) it draws the same
 values as on Babashka and the JVM, and the conformance suite passes with the
 same counts as on Babashka.
 
