@@ -244,6 +244,11 @@
 (deftest declarations-are-validated
   (doseq [[label f] {"rule options" #(sm/rule :a {:bogus 1} inc)
                      "weight" #(sm/rule :a {:weight 0} inc)
+                     ;; Exact numbers that round to 0.0 or infinity as doubles.
+                     #?@(:cljs []
+                         :default ["weight rounding to zero"
+                                   #(sm/rule :a {:weight (/ 1 (apply * (repeat 400 10N)))} inc)
+                                   "weight rounding to infinity" #(sm/rule :a {:weight 1e400M} inc)])
                      "precondition" #(sm/rule :a {:precondition 1} inc)
                      "step" #(sm/rule :a 1)
                      "blank name" #(sm/rule "" inc)

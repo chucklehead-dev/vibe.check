@@ -107,8 +107,11 @@
    (when-let [unknown (seq (remove #{:precondition :weight} (keys opts)))]
      (invalid-argument "unknown rule options" {:name name :options (vec unknown)}))
    (let [weight (get opts :weight 1.0)
+         ;; Checked as the double the engines receive: a tiny ratio or a huge
+         ;; decimal can round to 0.0 or infinity.
+         native-weight (when (number? weight) (double weight))
          precondition (get opts :precondition (constantly true))]
-     (when-not (and (number? weight) (pos? weight) (<= weight max-double))
+     (when-not (and (some? native-weight) (pos? native-weight) (<= native-weight max-double))
        (invalid-argument "rule weight must be finite and positive" {:name name :weight weight}))
      (when-not (fn? precondition)
        (invalid-argument "rule precondition must be a function" {:name name :precondition precondition}))
@@ -117,7 +120,7 @@
      {::kind ::rule
       :name name
       ::id (rule-id name)
-      ::weight (double weight)
+      ::weight native-weight
       ::precondition precondition
       ::step step})))
 
