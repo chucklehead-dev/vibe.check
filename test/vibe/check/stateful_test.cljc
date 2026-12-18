@@ -303,6 +303,33 @@
         "an opaque object in metadata does not survive into the history")
     (is (nil? (meta (sm/validate-history! @seen))))))
 
+(defrecord Entry [input])
+
+(deftest record-entries-are-refused
+  (doseq [[label entry] {"a record entry" (->Entry 1)
+                         "a nested record" {:input (->Entry 1)}}]
+    (testing label
+      (let [m {:initial-state 0 :rules [(sm/rule :r (fn [n] (sm/entry! entry) (inc n)))]}
+            p (for-all {:id "sm/record"} [] (sm/run! {:journal true} m) true)
+            e (try (trial p (scripted-draw [1])) nil
+                   (catch #?(:cljs :default :default Exception) e e))]
+        (is (prop/usage-error? e))
+        (is (= :opaque-value (:reason (ex-data e))))))))
+
+(deftest nested-machines-do-not-share-journals
+  (let [inner {:initial-state 0
+               :rules [(sm/rule :inner (fn [n] (sm/entry! {:input :inner}) (inc n)))]}
+        outer {:initial-state 0
+               :rules [(sm/rule :outer (fn [n]
+                                         (sm/entry! {:input :outer})
+                                         (sm/run! inner)
+                                         (inc n)))]}
+        seen (atom nil)
+        p (for-all {:id "sm/nested"} [] (reset! seen (sm/history! outer)) true)]
+    ;; Outer: 1 step, choice 0. Inner: 2 steps, choices 0 0.
+    (is (= :pass (:outcome (trial p (scripted-draw [1 0 2 0 0])))))
+    (is (= [{:rule "outer" :input :outer}] (:events @seen)))))
+
 (deftest extreme-weights-still-choose-by-weight
   (let [big #?(:cljs js/Number.MAX_VALUE :default Double/MAX_VALUE)
         m {:initial-state []

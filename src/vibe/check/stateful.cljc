@@ -199,10 +199,12 @@
         (let [safe (host/try-catch-all ((:redact opts) entry) _ (invalid-journal! :redaction-failed))]
           (when-not (and (map? safe) (every? entry-keys (keys safe)))
             (invalid-journal! :invalid-entry))
-          ;; Keep a metadata-free copy: metadata is never validated and
-          ;; could carry anything past redaction.
-          (let [event (data/canonical (assoc safe :rule rule-id))
-                text (data/encode event data/limits (fn [_ reason] (invalid-journal! reason)))
+          (let [raw (assoc safe :rule rule-id)
+                ;; Validates the raw entry first (records, depth, size).
+                text (data/encode raw data/limits (fn [_ reason] (invalid-journal! reason)))
+                ;; Then keep a metadata-free copy: metadata is never
+                ;; validated and could carry anything past redaction.
+                event (data/canonical raw)
                 size (+ bytes 1 (data/utf-8-size text))]
             (if (> size (:max-bytes opts))
               (swap! journal assoc :truncated? true)
@@ -394,9 +396,10 @@
              step #(property/with-trial-ops assume-op (fn [] ((::step rule) state)))
              outcome (host/try-catch-all
                        {:applied? true
-                        :state (if journal
-                                 (binding [*entry!* #(append! journal (:journal-opts ctx) id %)]
-                                   (guarded ctx :rule rule failing-trace step))
+                        ;; Always rebound, so a machine nested in a step never
+                        ;; records into an outer machine's journal.
+                        :state (binding [*entry!* (when journal
+                                                    #(append! journal (:journal-opts ctx) id %))]
                                  (guarded ctx :rule rule failing-trace step))}
                        e
                        (cond
