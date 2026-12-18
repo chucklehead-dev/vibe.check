@@ -26,13 +26,14 @@
             [hegel-clj.generator :as g]
             [vibe.check.engine :as engine]
             [vibe.check.gen :as gen]
-            [vibe.check.property :as property])
+            [vibe.check.property :as property]
+            [vibe.check.stateful :as stateful])
   (:import (dev.hegel AssumeRejected Database HegelException Hegel Reporter
                       RunStatus Settings Verbosity)
            (java.util Properties)))
 
 (def capabilities
-  #{:draw-during-trial :target :assume :shrinking :portable-replay :native-replay})
+  #{:draw-during-trial :target :assume :state-machine :shrinking :portable-replay :native-replay})
 
 ;; ---------------------------------------------------------------------------
 ;; Generators
@@ -105,10 +106,15 @@
    :stopped (atom nil)
    :first-failure (atom nil)})
 
+(defn- draw [d label]
+  (let [gen (compile-generator d)]
+    (if label (h/draw! (str label) gen) (h/draw! gen))))
+
 (def ^:private trial-ops
-  {:draw-during-trial (fn [d label]
-                        (let [gen (compile-generator d)]
-                          (if label (h/draw! (str label) gen) (h/draw! gen))))
+  {:draw-during-trial draw
+   ;; hegel-clj has no native state machine: the portable driver draws the
+   ;; steps and rule choices through hegel-java.
+   :state-machine (fn [machine] (stateful/run-with-draw draw machine))
    :target (fn [score label]
              (if (some? label)
                (h/target! (double score) label)

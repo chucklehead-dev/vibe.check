@@ -36,6 +36,7 @@ Install libhegel once with jolt-hegel's installer (`bb setup-native`,
 | `:draw-during-trial` | `hegel.core/draw!` |
 | `:target` | `hegel.core/target!` |
 | `:events`, `:observations` | `hegel.core/event!`, `observe!` (switched on when the property declares them) |
+| `:state-machine` | `hegel.stateful/run!`: libhegel chooses rules (swarm testing) and shrinks whole steps |
 | `:shrinking` | Hegel's native shrinking |
 | `:portable-replay` | vibe.check's engine-independent example evaluator |
 | `:native-replay` | jolt-hegel replay bundles, only when the engine has a deployment identity |

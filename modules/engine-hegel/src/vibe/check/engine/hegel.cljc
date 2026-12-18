@@ -15,10 +15,12 @@
   This module depends on jolt-hegel; jolt-hegel does not depend on vibe.check."
   (:require [clojure.string :as str]
             [hegel.core :as h]
+            [hegel.ffi :as hffi]
             [hegel.generator :as g]
             [hegel.host :as hegel-host]
             [hegel.internal.runner-signal :as runner-signal]
             [hegel.replay-bundle :as bundle]
+            [hegel.stateful :as hs]
             [hegel.version :as version]
             [vibe.check.engine :as engine]
             [vibe.check.gen :as gen]
@@ -29,7 +31,7 @@
 (def base-capabilities
   "On ClojureScript the engine also awaits bodies that return promises."
   (cond-> #{:draw-during-trial :target :events :observations :assume
-            :shrinking :portable-replay}
+            :state-machine :shrinking :portable-replay}
     #?(:cljs true :default false) (conj :async-trial)))
 
 (def capabilities
@@ -107,6 +109,35 @@
 (defn- fresh-counters []
   (atom {:trials 0 :passed 0 :discarded 0 :assumption-rejections 0}))
 
+(defn- vibe-cause
+  "hegel.stateful wraps an error from a rule, precondition or invariant in its
+  own; vibe.check.stateful already gave it engine-neutral data, so take it
+  back out. Control signals vibe.check rethrew come back out the same way."
+  [e]
+  (if (and (:hegel.stateful/phase (ex-data e)) (ex-cause e))
+    (recur (ex-cause e))
+    e))
+
+(defn- run-state-machine
+  "The :state-machine operation: Hegel's native state machine, so libhegel
+  chooses the rules (swarm testing) and shrinks whole steps away."
+  [{:keys [initial-state max-steps rules invariants]}]
+  (host/try-catch-all
+    (binding [hffi/*stateful-step-count* max-steps]
+      (hs/run! {:initial-state initial-state
+                :rules (mapv (fn [{:keys [id weight enabled? attempt]}]
+                               (hs/rule id {:precondition enabled? :weight weight}
+                                        (fn [state]
+                                          (let [{:keys [applied?] :as outcome} (attempt state)]
+                                            ;; Hegel's assumption rejects this rule only.
+                                            (if applied? (:state outcome) (h/assume! false))))))
+                             rules)
+                :invariants (mapv (fn [{:keys [id check]}]
+                                    (hs/invariant id (fn [state] (check state) true)))
+                                  invariants)}))
+    e
+    (throw (vibe-cause e))))
+
 (defn- trial-ops [counters]
   {:draw-during-trial (fn [d label]
                                   (let [gen (compile-generator d)]
@@ -116,7 +147,8 @@
                        (h/assume! c))
              :target (fn [score label] (h/target! score label))
              :events (fn [label] (h/event! label))
-             :observations (fn [value label] (h/observe! value label))})
+             :observations (fn [value label] (h/observe! value label))
+             :state-machine run-state-machine})
 
 (defn- draw-bindings [compiled]
   (reduce (fn [m [k gen]] (assoc m k (h/draw! gen (name k)))) {} compiled))

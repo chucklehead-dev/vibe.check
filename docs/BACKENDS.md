@@ -39,6 +39,7 @@ there.
 | `:target` | no | yes | not qualified | yes | no | yes |
 | `:events`, `:observations` | no | yes | not qualified | yes | no | no (hegel-java 0.11 has neither) |
 | `:native-replay` | no | with a deployment identity | not qualified | with a deployment identity | no | yes (hegel-java reproduce blobs) |
+| `:state-machine` | no (no mid-trial draws) | yes (Hegel native) | not qualified | yes (Hegel native) | no | yes (portable driver over draws) |
 | `:async-trial` | no (no promises) | no | not qualified | yes (no `:native-replay` for awaited properties) | yes | no (no promises) |
 
 The core itself runs on Babashka, Jolt, JVM Clojure and nbb. It is written in

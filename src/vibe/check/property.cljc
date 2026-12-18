@@ -249,13 +249,34 @@
      []
      (some? @async-local)))
 
-(defn- current-trial [operation]
-  (or *trial*
-      #?(:cljs (if-let [als @async-local]
+(defn- trial-or-nil
+  "The context of the trial running now, or nil."
+  []
+  #?(:cljs (or *trial*
+               (if-let [als @async-local]
                  (when-let [{:keys [ctx live?]} (.getStore als)] (when @live? ctx))
                  @async-trial))
+     :default *trial*))
+
+(defn- current-trial [operation]
+  (or (trial-or-nil)
       (throw (ex-info (str operation " called outside a property trial")
                       {:type ::no-trial :operation operation}))))
+
+(defn with-trial-ops
+  "Call `f` with no arguments while the current trial's operations are
+  `overrides` merged over its own. Library code that runs a part of a body
+  under its own rules uses it: vibe.check.stateful turns assume! inside a
+  rule into a rejection of that rule. `f` must not return a promise."
+  [overrides f]
+  (let [ctx (current-trial 'with-trial-ops)]
+    (binding [*trial* (update ctx :ops merge overrides)]
+      (f))))
+
+(defn trial-ops
+  "The operations the current trial offers, keyed by capability."
+  []
+  (:ops (current-trial 'trial-ops)))
 
 (defn trial-op!
   "Run the trial operation that `capability` names on the current engine, or
@@ -306,7 +327,7 @@
   (boolean
    (or (stop-signal? e)
        (discard-signal? e)
-       (when-let [propagate? (:propagate? *trial*)] (propagate? e)))))
+       (when-let [propagate? (:propagate? (trial-or-nil))] (propagate? e)))))
 
 (defn require-capability!
   "Assert inside a body that the running engine offers capability."

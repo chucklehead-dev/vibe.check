@@ -27,7 +27,8 @@
             [vibe.check.host :as host]
             [vibe.check.property :as p :refer [for-all]]
             [vibe.check.report :as report]
-            [vibe.check.result :as r]))
+            [vibe.check.result :as r]
+            [vibe.check.stateful :as sm]))
 
 (def default-run-opts {:trials 100 :seed 7})
 
@@ -500,6 +501,41 @@
         (is (= [:pass :fail :error :fail :error] (mapv :outcome @events)))
         (is (some? (:exception (last @events))))))))
 
+;; ---------------------------------------------------------------------------
+;; State machines
+
+(defn state-machine-failures-carry-their-commands [config]
+  (doseq [eng (:engines config)
+          :when (engine/supports? eng :state-machine)]
+    (testing (str "invariant failure on " (:id eng))
+      (let [result (run config eng (:property (entry :state-machine-invariant)))
+            start (get-in result [:failure :minimal :bindings :start])
+            data (get-in result [:failure :minimal :cause :data])
+            trace (sm/failure-trace result)
+            journal (sm/failure-journal result)]
+        (is (= :fail (:status result)))
+        (is (= "vibe.check.stateful/invariant:in-range" (:vibe.check/origin data)))
+        (is (= :invariant (::sm/phase data)))
+        (is (corpus/reaches-limit? start 4 trace) "the minimal trace really breaks the invariant")
+        (is (= (mapv sm/rule-id trace) (mapv :rule (:events journal)))
+            "the journal records the applied rules")
+        (is (corpus/consistent-history? start journal))
+        (is (= #{:state-machine} (:capabilities-used result)))
+        (is (nil? (:warnings result)) "the engine's own choices are not undeclared draws")))
+    (testing (str "rule error on " (:id eng))
+      (let [result (run config eng (:property (entry :state-machine-rule-error)))
+            data (get-in result [:failure :minimal :cause :data])]
+        (is (= :fail (:status result)))
+        (is (= "seven" (get-in result [:failure :minimal :cause :message])))
+        (is (= {:x 7 :vibe.check/origin "vibe.check.stateful/rule:push"
+                ::sm/phase :rule ::sm/name :push}
+               (dissoc data ::sm/trace)))
+        (is (= :push (peek (::sm/trace data))))))
+    (testing (str "usage error on " (:id eng))
+      (let [result (run config eng (:property (entry :state-machine-usage-error)))]
+        (is (= :run (get-in result [:error :phase])))
+        (is (= :usage (get-in result [:error :data :reason])))))))
+
 (def checks
   "Every check in the suite, in order."
   [#'corpus-runs-conform-and-match-semantic-expectations
@@ -521,7 +557,8 @@
    #'clojure-test-assertions-decide-trials
    #'each-status-reports-to-clojure-test
    #'defspec-options-reach-the-engine
-   #'counting-runner-counts-outcomes])
+   #'counting-runner-counts-outcomes
+   #'state-machine-failures-carry-their-commands])
 
 (defn run-checks
   "Run every check against `config` inside the caller's deftest."
