@@ -161,11 +161,31 @@
              (.then done))))))
 
 #?(:cljs
+   (deftest work-a-trial-leaves-behind-gets-no-trial-context
+     (t/async done
+       (let [late (atom nil)
+             pause (fn [ms] (js/Promise. (fn [resolve] (js/setTimeout resolve ms))))
+             prop* (prop/for-all {:id "api/leaves-work" :async? true} [x (gen/integer 0 1)]
+                     ;; Started by the body, but fires after the trial settles.
+                     (js/setTimeout #(reset! late (try (prop/assume! true) :reached
+                                                       (catch :default e (:type (ex-data e)))))
+                                    10)
+                     (js/Promise.resolve true))]
+         (-> (check/check-async {:engine async-stub} prop*)
+             (.then (fn [result]
+                      (is (= :pass (:status result)))
+                      (pause 30)))
+             (.then (fn [_] (is (= ::prop/no-trial @late))))
+             (.catch (fn [e] (is (nil? e))))
+             (.then done))))))
+
+#?(:cljs
    (deftest without-async-local-storage-one-async-run-may-be-in-flight
      ;; Browsers lack AsyncLocalStorage; simulate that host by hiding it.
      (t/async done
-       (let [als @#'prop/async-local
-             set-als! (fn [v] #_:clj-kondo/ignore (alter-var-root #'prop/async-local (constantly v)))
+       (let [slot @#'prop/async-local
+             als @slot
+             set-als! (fn [v] (reset! slot v))
              later (fn [v] (js/Promise. (fn [resolve] (js/setTimeout #(resolve v) 0))))
              slow (prop/for-all {:id "api/slow" :async? true} [x (gen/integer 0 1)] (later true))]
          (set-als! nil)

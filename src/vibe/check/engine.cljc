@@ -194,7 +194,7 @@
                                 (.then (fn [_] (try (run) (catch :default e (js/Promise.reject e)))))
                                 (.then (fn [r] (reset! async-run-active? false) r)
                                        (fn [e] (reset! async-run-active? false) (js/Promise.reject e)))))))]
-        (-> (js/Promise.resolve nil)
+        (-> (property/async-local-ready)
             (.then (fn [_] (try (guarded) (catch :default e (js/Promise.reject e)))))
             (.then #(assoc-in % [:counts :requested] (requested-trials opts))))))))
 

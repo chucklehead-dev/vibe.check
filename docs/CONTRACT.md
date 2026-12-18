@@ -287,8 +287,8 @@ the asynchronous entry point:
 * Trial operations (`assume!`, `draw!` and the rest) work before and after the
   body's awaits. Each asynchronous trial runs in its own async context
   (`AsyncLocalStorage`, in Node and so nbb, Bun and Deno): code the body did
-  not start, such as an unrelated timer, gets no trial context, and runs may
-  overlap or nest. A JavaScript host without it keeps one shared context: there
+  not start, such as an unrelated timer, gets no trial context, nor does work
+  the body leaves running after its trial settles; runs may overlap or nest. A JavaScript host without it keeps one shared context: there
   a second `check-async` while one is in flight rejects at once with
   `:vibe.check.engine/concurrent-async-run`, and code that runs while a trial
   awaits can reach its context.

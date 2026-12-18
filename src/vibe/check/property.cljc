@@ -201,15 +201,40 @@
   nil)
 
 #?(:cljs
+   (defn- new-async-local [hooks]
+     (when-let [ctor (some-> hooks .-AsyncLocalStorage)] (new ctor))))
+
+#?(:cljs
    (defonce ^:private async-local
      ;; A binding of *trial* ends at an async body's first await. Where the
      ;; host has AsyncLocalStorage (Node, and so nbb, Bun and Deno), each
      ;; asynchronous trial runs in its own async context, so trial operations
-     ;; after an await find it and code the body did not start does not.
-     (when-let [get-module (some-> js/globalThis .-process .-getBuiltinModule)]
-       (when-let [hooks (.call get-module js/process "node:async_hooks")]
-         (when-let [ctor (.-AsyncLocalStorage hooks)]
-           (new ctor))))))
+     ;; after an await find it and code the body did not start does not. The
+     ;; store is {:ctx trial-context :live? (atom true)}; :live? turns false
+     ;; when the trial settles, so work the body leaves running is cut off.
+     ;; Found synchronously through process.getBuiltinModule (Node 20.16+),
+     ;; else by a dynamic import that `async-local-ready` waits for. The core
+     ;; does not import a Node module statically, so it still loads in
+     ;; browsers, which have neither.
+     (atom (some-> js/globalThis .-process .-getBuiltinModule
+                   (.call js/process "node:async_hooks")
+                   new-async-local))))
+
+#?(:cljs
+   (defonce ^:private async-local-loaded
+     (if (or @async-local (nil? (some-> js/globalThis .-process)))
+       (js/Promise.resolve nil)
+       (-> (js/Promise.resolve nil)
+           (.then (fn [_] ((js/Function. "s" "return import(s)") "node:async_hooks")))
+           (.then (fn [hooks] (when-not @async-local (reset! async-local (new-async-local hooks)))))
+           (.catch (fn [_] nil))))))
+
+#?(:cljs
+   (defn async-local-ready
+     "A promise that settles once it is known whether this host has
+     AsyncLocalStorage. vibe.check.engine/check-async waits for it."
+     []
+     async-local-loaded))
 
 #?(:cljs
    (defonce ^:private async-trial
@@ -222,11 +247,13 @@
      "True when asynchronous trials run in their own async contexts, so runs
      may overlap or nest. Otherwise one may be in flight at a time."
      []
-     (some? async-local)))
+     (some? @async-local)))
 
 (defn- current-trial [operation]
   (or *trial*
-      #?(:cljs (if async-local (.getStore async-local) @async-trial))
+      #?(:cljs (if-let [als @async-local]
+                 (when-let [{:keys [ctx live?]} (.getStore als)] (when @live? ctx))
+                 @async-trial))
       (throw (ex-info (str operation " called outside a property trial")
                       {:type ::no-trial :operation operation}))))
 
@@ -369,8 +396,10 @@
      (let [ctx {:engine engine :ops ops :capabilities capabilities :used used
                 :propagate? propagate?}
            call #(binding [*trial* ctx] ((:fn prop) bindings))
-           settle (fn [] (when-not async-local (reset! async-trial nil)))]
-       (when-not async-local
+           als @async-local
+           store {:ctx ctx :live? (atom true)}
+           settle (fn [] (if als (reset! (:live? store) false) (reset! async-trial nil)))]
+       (when-not als
          (when (some? @async-trial)
            (throw (ex-info "another asynchronous vibe.check trial is in flight; without AsyncLocalStorage only one may run at a time"
                            {:type ::concurrent-async-trial :vibe.check/usage-error? true})))
@@ -378,7 +407,7 @@
        (-> (js/Promise.
             (fn [resolve reject]
               (try
-                (let [value (if async-local (.run async-local ctx call) (call))]
+                (let [value (if als (.run als store call) (call))]
                   (if (thenable? value)
                     (do (swap! used conj :async-trial)
                         (.then value resolve reject))
