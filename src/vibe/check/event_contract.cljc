@@ -100,6 +100,18 @@
                                "event contract :sequence-start must be an integer" {}))
     opts))
 
+(defn- contract-rules
+  "The contract's trace rules for `opts`. A contract that builds no rules
+  would accept every event vector, so anything but a non-empty sequence of
+  trace rules is an invalid contract."
+  [contract opts]
+  (let [rules ((:rules contract) opts)]
+    (when-not (and (sequential? rules) (seq rules) (every? trace/rule? rules))
+      (validation/usage-error! ::invalid-contract
+                               "an event contract's :rules must build a non-empty sequence of trace rules"
+                               {:contract (contract-identity contract)}))
+    (vec rules)))
+
 (defn check-events!
   "Check a complete event vector against `contract` and return it unchanged.
 
@@ -111,7 +123,7 @@
   ([contract events opts]
    (let [contract (contract! contract)
          opts (options! contract opts)]
-     (trace/check! events ((:rules contract) opts) {:max-events (:max-events opts)}))))
+     (trace/check! events (contract-rules contract opts) {:max-events (:max-events opts)}))))
 
 (defn- scalar-or-type
   "An identity field to report without echoing an arbitrary payload."

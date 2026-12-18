@@ -177,7 +177,12 @@
         (is (= {:contract-id "hegel.operation-events" :contract-revision "1"} (:expected data)))
         (is (not (contains? data ::trace/events))))))
   (testing "something that is not a contract is a usage error"
-    (doseq [c [nil {} {:contract-id "hegel.operation-events"}]]
+    (doseq [c [nil {} {:contract-id "hegel.operation-events"}
+               ;; rule builders that would otherwise accept every event vector
+               (assoc ops :rules (fn [_] nil))
+               (assoc ops :rules (fn [_] []))
+               (assoc ops :rules (fn [_] [:not-a-rule]))
+               (assoc ops :rules (fn [_] (trace/contiguous-sequence)))]]
       (is (= ::contract/invalid-contract (:type (error-data #(contract/check-events! c one-return))))))))
 
 (deftest semantic-failures-retain-bounded-event-evidence
