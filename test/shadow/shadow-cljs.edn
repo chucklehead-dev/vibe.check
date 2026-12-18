@@ -1,0 +1,21 @@
+;; vibe.check's Node tests compiled by shadow-cljs: the core and the
+;; test.check engine, through the same runners nbb uses. Macros expand on the
+;; JVM. Run from this directory: `npm ci && npm test` (no optimizations) or
+;; `npm run test:release` (:advanced).
+{:source-paths ["../../src"
+                "../../test"
+                "../../modules/engine-test-check/src"
+                "../../modules/engine-test-check/test"]
+ :dependencies [[org.clojure/test.check "1.1.1"]]
+ :builds
+ {:core {:target :node-script
+         :main vibe.check.node-runner/main
+         :output-to "out/core.js"
+         :compiler-options {:infer-externs :auto}
+         ;; Release builds drop deftests unless told to keep them.
+         :release {:compiler-options {:load-tests true}}}
+  :test-check {:target :node-script
+               :main vibe.check.test-check-node-runner/main
+               :output-to "out/test-check.js"
+               :compiler-options {:infer-externs :auto}
+               :release {:compiler-options {:load-tests true}}}}}

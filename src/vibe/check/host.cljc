@@ -1,6 +1,7 @@
 (ns vibe.check.host
   "The small host seam vibe.check needs on Jolt, Babashka, JVM Clojure, CLR,
-  jank and ClojureScript (nbb): which runtime is running, and how to catch every throwable.")
+  jank and ClojureScript (nbb, compiled): which runtime is running, and how to catch every throwable."
+  #?(:cljs (:require-macros [vibe.check.host])))
 
 (defn runtime []
   #?(:cljr :clr
@@ -21,10 +22,15 @@
   (list 'try
         try-form
         (list* 'catch
-               #?(:cljr 'System.Exception
-                  :jank 'cpp/jank.runtime.object_ref
-                  :cljs :default
-                  :default 'Throwable)
+               ;; Compiled ClojureScript expands macros in Clojure on the JVM,
+               ;; so the target comes from the compiler's environment, which
+               ;; carries :ns only when compiling ClojureScript.
+               (if (:ns &env)
+                 :default
+                 #?(:cljr 'System.Exception
+                    :jank 'cpp/jank.runtime.object_ref
+                    :cljs :default
+                    :default 'Throwable))
                binding
                catch-forms)))
 

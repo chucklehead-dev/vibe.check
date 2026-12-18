@@ -4,7 +4,7 @@
   "description": "vibe.check's core tests on nbb",
   "type": "module",
   "scripts": {
-    "test": "nbb --classpath ../../src:.. test_runner.cljs"
+    "test": "nbb --classpath ../../src:.. -m vibe.check.node-runner/main"
   },
   "devDependencies": {
     "nbb": "1.6.215"

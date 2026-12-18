@@ -1,0 +1,12 @@
+{
+  "name": "vibe-check-shadow-cljs-tests",
+  "private": true,
+  "description": "vibe.check's Node tests compiled by shadow-cljs",
+  "scripts": {
+    "test": "shadow-cljs compile core test-check && node out/core.js && node out/test-check.js",
+    "test:release": "shadow-cljs release core test-check && node out/core.js && node out/test-check.js"
+  },
+  "devDependencies": {
+    "shadow-cljs": "3.6.0"
+  }
+}

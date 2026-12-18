@@ -74,8 +74,9 @@ See [backends](docs/BACKENDS.md) for the capability matrix by engine and host.
 v0.1 in progress: generators, properties, results, portable and native replay,
 `clojure.test` integration (`check!`, `defspec`), trace and history checks,
 run reporting, and a conformance suite that every engine adapter runs. Runs on
-Babashka, Jolt, JVM Clojure and nbb (ClojureScript on Node, with the test.check and jolt-hegel
-engines; there, `check-async` runs properties whose bodies return promises). Stateful models and Malli generators come next. See
+Babashka, Jolt, JVM Clojure, nbb (ClojureScript on Node, with the test.check and jolt-hegel
+engines; there, `check-async` runs properties whose bodies return promises) and
+ClojureScript compiled by shadow-cljs for Node (with the test.check engine). Stateful models and Malli generators come next. See
 [the contract](docs/CONTRACT.md) and
 [how vibe.check relates to jolt-hegel](docs/ROADMAP.md).
 

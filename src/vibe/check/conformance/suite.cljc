@@ -17,6 +17,7 @@
   Only semantic outcomes are compared: status, failure kind, discard behaviour
   and class, and capability refusals. Seeds, counts, budgets and exact minima
   are engine-specific."
+  #?(:cljs (:require-macros [vibe.check.conformance.suite]))
   (:require [clojure.string :as str]
             [clojure.test :as ct :refer [deftest is testing]]
             [vibe.check.clojure-test :as vct]
@@ -348,7 +349,7 @@
      "Call (f item) for each item, each after the promise of the one before has
      settled. Returns a promise."
      [f items]
-     (reduce (fn [prior item] (.then prior #(f item))) (js/Promise.resolve nil) items)))
+     (reduce (fn [^js prior item] (.then prior #(f item))) (js/Promise.resolve nil) items)))
 
 #?(:cljs
    (defn async-trials
@@ -537,6 +538,11 @@
   "Checks that return a promise; ClojureScript only."
   #?(:cljs [#'async-trials #'async-undeclared-promises-are-reported] :default []))
 
+(def ^:private async-check-names
+  "The names of async-checks, for `deftests`: compiled ClojureScript expands
+  it on the JVM, where async-checks is empty."
+  '[async-trials async-undeclared-promises-are-reported])
+
 #?(:cljs
    (defn run-async-check
      "Run an asynchronous check inside the caller's async deftest, then `done`."
@@ -550,13 +556,18 @@
   "Define one deftest per suite check, each running it against `config`. On
   ClojureScript the asynchronous checks become async tests."
   [config]
-  `(do
-     ~@(for [check checks
-             :let [n (:name (meta check))]]
-         `(deftest ~(symbol (str "conformance-" n))
-            (~(symbol "vibe.check.conformance.suite" (str n)) ~config)))
-     ~@(for [check async-checks
-             :let [n (:name (meta check))]]
-         `(deftest ~(symbol (str "conformance-" n))
-            (ct/async done#
-              (run-async-check ~(symbol "vibe.check.conformance.suite" (str n)) ~config done#))))))
+  ;; Compiled ClojureScript expands this on the JVM (&env has :ns there),
+  ;; where syntax quote would name clojure.test, so it names cljs.test itself.
+  (let [compiled-cljs? (contains? &env :ns)
+        js? (or compiled-cljs? #?(:cljs true :default false))
+        deftest-sym (if compiled-cljs? 'cljs.test/deftest `deftest)
+        async-sym (if compiled-cljs? 'cljs.test/async `ct/async)]
+    `(do
+       ~@(for [check checks
+               :let [n (:name (meta check))]]
+           `(~deftest-sym ~(symbol (str "conformance-" n))
+              (~(symbol "vibe.check.conformance.suite" (str n)) ~config)))
+       ~@(for [n (when js? async-check-names)]
+           `(~deftest-sym ~(symbol (str "conformance-" n))
+              (~async-sym done#
+                (run-async-check ~(symbol "vibe.check.conformance.suite" (str n)) ~config done#)))))))

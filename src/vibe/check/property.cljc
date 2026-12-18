@@ -15,6 +15,7 @@
   it from `defhelper` or by hand. `for-all` reads it at macro time: it resolves
   every symbol in its body and fills in :requires from what those vars declare.
   An explicit :requires replaces the inferred set."
+  #?(:cljs (:require-macros [vibe.check.property]))
   (:require [vibe.check.gen :as gen]
             [vibe.check.host :as host]
             [vibe.check.result :as result]))
@@ -77,8 +78,13 @@
 
 (defn- resolve-var [locals sym]
   (when-not (contains? locals sym)
-    (let [v (host/try-catch-all (resolve sym) _ nil)]
-      (when (var? v) v))))
+    ;; Compiled ClojureScript has no run-time resolve; its macros infer
+    ;; through the compiler instead (see cljs-var-requires).
+    #?(:org.babashka/nbb (let [v (host/try-catch-all (resolve sym) _ nil)]
+                           (when (var? v) v))
+       :cljs nil
+       :default (let [v (host/try-catch-all (resolve sym) _ nil)]
+                  (when (var? v) v)))))
 
 (defn infer-requires
   "The capabilities that `form` needs, from the :vibe.check/requires metadata
@@ -100,12 +106,30 @@
                (mapcat #(get (meta %) requires-key)))
          (form-symbols form))))
 
-(defn- macro-locals
-  "Local names visible to a macro, or nil when inference cannot run: on
-  ClojureScript the macro runs in Clojure and cannot resolve cljs vars."
-  [env]
-  (when-not (contains? env :ns)
-    (set (keys env))))
+#?(:clj
+   (defn- cljs-var-requires
+     "The :vibe.check/requires of the ClojureScript var `sym` names, from the
+     ClojureScript compiler's analysis: compiled ClojureScript expands macros
+     in Clojure on the JVM, where its vars are not Clojure vars."
+     [env sym]
+     (when-let [resolve-cljs (host/try-catch-all
+                               (requiring-resolve 'cljs.analyzer.api/resolve) _ nil)]
+       (get (:meta (host/try-catch-all (resolve-cljs env sym) _ nil)) requires-key))))
+
+(defn- infer-in-macro
+  "infer-requires for a macro expanding `form`, with `bound` names in scope
+  beside the macro's own locals. `env` is the macro's &env: a ClojureScript
+  compiler's environment (it has :ns) or a map of Clojure (or nbb) locals."
+  [env bound form]
+  (if (contains? env :ns)
+    #?(:clj (let [locals (into (set (keys (:locals env))) bound)]
+              (into #{}
+                    (comp (distinct)
+                          (remove locals)
+                          (mapcat #(cljs-var-requires env %)))
+                    (form-symbols form)))
+       :default #{})
+    (infer-requires (into (set (keys env)) bound) form)))
 
 (defn with-requires
   "Property options with `inferred` as :requires unless the author declared
@@ -129,9 +153,7 @@
     (doseq [s syms]
       (when-not (simple-symbol? s)
         (throw (ex-info "for-all binds simple symbols" {:type ::invalid-property :binding s}))))
-    (let [inferred (if-let [locals (macro-locals &env)]
-                     (infer-requires (into locals syms) (vec body))
-                     #{})]
+    (let [inferred (infer-in-macro &env syms (vec body))]
       `(property (assoc (with-requires ~opts ~inferred)
                         :bindings ~(mapv (fn [[s g]] [(keyword s) g]) pairs))
                  (fn [{:keys ~syms}] ~@body)))))
@@ -147,9 +169,7 @@
   :vibe.check/requires given on the name or in the attr-map replaces the
   inferred set, as an explicit :requires does on a property."
   [name & fdecl]
-  (let [inferred (if-let [locals (macro-locals &env)]
-                   (infer-requires (conj locals name) (vec fdecl))
-                   #{})]
+  (let [inferred (infer-in-macro &env [name] (vec fdecl))]
     `(defn ~(if (contains? (meta name) requires-key)
               name
               (vary-meta name assoc requires-key inferred))
@@ -201,7 +221,7 @@
   nil)
 
 #?(:cljs
-   (defn- new-async-local [hooks]
+   (defn- new-async-local [^js hooks]
      (when-let [ctor (some-> hooks .-AsyncLocalStorage)] (new ctor))))
 
 #?(:cljs
@@ -233,7 +253,7 @@
    (defn async-local-ready
      "A promise that settles once it is known whether this host has
      AsyncLocalStorage. vibe.check.engine/check-async waits for it."
-     []
+     ^js []
      async-local-loaded))
 
 #?(:cljs
@@ -251,7 +271,7 @@
 
 (defn- current-trial [operation]
   (or *trial*
-      #?(:cljs (if-let [als @async-local]
+      #?(:cljs (if-let [^js als @async-local]
                  (when-let [{:keys [ctx live?]} (.getStore als)] (when @live? ctx))
                  @async-trial))
       (throw (ex-info (str operation " called outside a property trial")
@@ -320,7 +340,7 @@
 
 (defn- type-name [e]
   #?(:cljs (cond (instance? ExceptionInfo e) "cljs.core/ExceptionInfo"
-                 (instance? js/Error e) (.-name e)
+                 (instance? js/Error e) (.-name ^js e)
                  :else (str (type e)))
      :default (str (type e))))
 
@@ -333,7 +353,7 @@
 (defn thenable?
   "True when `x` is a promise or other thenable: always false off JavaScript."
   [x]
-  #?(:cljs (and (some? x) (fn? (.-then x)))
+  #?(:cljs (and (some? x) (fn? (.-then ^js x)))
      :default (and (some? x) false)))
 
 (defn- value-outcome [bindings value]
@@ -361,7 +381,7 @@
   ;; Node ends the process on an unhandled rejection; this one is reported as
   ;; :unsupported instead.
   ;; Through .then, which every thenable has; not every one has .catch.
-  #?(:cljs (.then promise nil (fn [_] nil)) :default #_:clj-kondo/ignore promise)
+  #?(:cljs (.then ^js promise nil (fn [_] nil)) :default #_:clj-kondo/ignore promise)
   (swap! used conj :async-trial)
   (throw (unsupported-signal :async-trial 'promise)))
 
@@ -396,7 +416,7 @@
      (let [ctx {:engine engine :ops ops :capabilities capabilities :used used
                 :propagate? propagate?}
            call #(binding [*trial* ctx] ((:fn prop) bindings))
-           als @async-local
+           ^js als @async-local
            store {:ctx ctx :live? (atom true)}
            settle (fn []
                     ;; Once only: a plain return settles before the wrapper
@@ -411,7 +431,7 @@
        (-> (js/Promise.
             (fn [resolve reject]
               (try
-                (let [value (if als (.run als store call) (call))]
+                (let [^js value (if als (.run als store call) (call))]
                   (if (thenable? value)
                     (do (swap! used conj :async-trial)
                         (.then value resolve reject))

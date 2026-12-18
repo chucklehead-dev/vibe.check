@@ -33,15 +33,23 @@
   (is (= #{:observations} (:vibe.check/requires (meta #'p/observe!))))
   (is (nil? (:vibe.check/requires (meta #'p/assume!))) "assume! never needs a declaration"))
 
+(def ^:private resolves-at-run-time?
+  "Compiled ClojureScript has no run-time resolve: infer-requires finds
+  nothing there, and for-all and defhelper infer through the compiler."
+  #?(:org.babashka/nbb true :cljs false :default true))
+
 (defn- infer
   "infer-requires resolves in *ns*, which at macro time is the namespace being
   compiled; at test time bind it to this one."
   ([form] (infer #{} form))
   ([locals form]
-   (binding [*ns* (the-ns 'vibe.check.infer-test)]
-     (p/infer-requires locals form))))
+   #?(:org.babashka/nbb (binding [*ns* (the-ns 'vibe.check.infer-test)]
+                          (p/infer-requires locals form))
+      :cljs (p/infer-requires locals form)
+      :default (binding [*ns* (the-ns 'vibe.check.infer-test)]
+                 (p/infer-requires locals form)))))
 
-(deftest infer-requires-reads-var-metadata
+(defn- infer-requires-cases []
   (is (= #{:draw-during-trial} (infer '(draw! g))))
   (is (= #{:draw-during-trial :target}
          (infer '(do (p/target! 1) (when x (vibe.check.property/draw! g))))))
@@ -54,6 +62,11 @@
     (is (= #{} (infer '(plain-helper))) "a helper without metadata is opaque")
     (is (= #{} (infer '((:draw ops) g))) "a function reached through a value is opaque")
     (is (= #{} (infer '(no-such-ns/thing java.lang.NoSuchClass))) "unresolvable symbols are skipped")))
+
+(deftest infer-requires-reads-var-metadata
+  (if-not resolves-at-run-time?
+    (is (= #{} (infer '(draw! g))))
+    (infer-requires-cases)))
 
 (deftest defhelper-records-what-its-body-needs
   (is (= #{:draw-during-trial} (:vibe.check/requires (meta #'draw-pair))))
