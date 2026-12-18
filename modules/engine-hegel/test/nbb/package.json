@@ -4,6 +4,7 @@
   "description": "vibe.check's conformance suite on the Hegel engine on nbb",
   "type": "module",
   "scripts": {
+    "pretest": "node check_jolt_hegel.mjs",
     "test": "nbb --classpath ../../../../src:../../src:${JOLT_HEGEL:-../../../../../jolt-hegel}/src conformance_test.cljs"
   },
   "devDependencies": {
