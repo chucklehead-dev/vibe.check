@@ -169,11 +169,13 @@
    "unknown string option" [:string {:alphabet "abc"}]
    "code point past Unicode" [:string {:max-codepoint 0x110000}]
    "only surrogate code points" [:string {:min-size 1 :min-codepoint 0xD800 :max-codepoint 0xDFFF}]
+   "no characters, even for empty strings" [:string {:min-codepoint 0xD800 :max-codepoint 0xD8FF}]
    "empty one-of" [:one-of []]
    "malformed inside one-of" [:one-of [gen/boolean [:integer 2 1]]]
    "map-of size options" [:map-of gen/boolean gen/boolean {:min-size -1}]
    "recursive without a function" [:recursive gen/boolean :vector {}]
    "negative recursive depth" [:recursive gen/boolean (fn [s] (gen/vector s)) {:max-depth -1}]
+   "no room for a leaf" [:recursive gen/boolean (fn [s] (gen/vector s)) {:max-leaves 0}]
    "malformed recursive branch" [:recursive gen/boolean (fn [_] [:integer 1 0]) {}]})
 
 (defn malformed-descriptions-are-compile-errors [config]

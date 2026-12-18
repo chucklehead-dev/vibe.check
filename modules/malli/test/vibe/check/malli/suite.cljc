@@ -82,6 +82,8 @@
          (select-keys (ex-data (caught #(vm/generator [:vector :int] {:size 4}))) [:type :path])))
   (is (= {:type ::vm/invalid-config :path [:config :max-depth]}
          (select-keys (ex-data (caught #(vm/generator [:vector :int] {:max-depth -1}))) [:type :path])))
+  (is (= {:type ::vm/invalid-config :path [:config :max-leaves]}
+         (select-keys (ex-data (caught #(vm/generator [:vector :int] {:max-leaves 0}))) [:type :path])))
   (is (= ::vm/invalid-schema (:type (ex-data (caught #(vm/generator [:no-such-schema])))))))
 
 (defn generators-are-descriptions []

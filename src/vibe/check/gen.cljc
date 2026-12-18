@@ -136,14 +136,20 @@
         (invalid! d {:option k :codepoint-required v}))))
   (let [lo (get opts :min-codepoint 0) hi (get opts :max-codepoint max-codepoint)]
     (when (> lo hi) (invalid! d :codepoint-bounds))
-    (when (and (<= 0xD800 lo) (<= hi 0xDFFF) (pos? (get opts :min-size 0)))
+    ;; Surrogates are never generated, so a range of surrogates alone holds
+    ;; no character. Engines refuse an empty alphabet, so refuse it here.
+    (when (and (<= 0xD800 lo) (<= hi 0xDFFF))
       (invalid! d :only-surrogate-codepoints))))
 
 (defn- recursive-options! [d opts]
   (options! d opts #{:max-depth :max-leaves})
-  (doseq [k [:max-depth :max-leaves] :when (contains? opts k)]
-    (when-not (non-negative-integer? (get opts k))
-      (invalid! d {:option k :non-negative-integer-required (get opts k)}))))
+  (when (contains? opts :max-depth)
+    (when-not (non-negative-integer? (:max-depth opts))
+      (invalid! d {:option :max-depth :non-negative-integer-required (:max-depth opts)})))
+  ;; Every tree has at least one leaf.
+  (when (contains? opts :max-leaves)
+    (when-not (and (integer? (:max-leaves opts)) (pos? (:max-leaves opts)))
+      (invalid! d {:option :max-leaves :positive-integer-required (:max-leaves opts)}))))
 
 (defn- arity! [d n]
   (when-not (= n (count (rest d))) (invalid! d {:arity-required n})))

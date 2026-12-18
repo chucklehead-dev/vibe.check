@@ -233,6 +233,9 @@
       (when-not (size? v)
         (adapter-error ::invalid-config (str "Malli adapter " k " must be a non-negative integer")
                        form [:config k] {:config config :key k :value v})))
+    (when (zero? (:max-leaves config))
+      (adapter-error ::invalid-config "Malli adapter :max-leaves must be positive: every tree has a leaf"
+                     form [:config :max-leaves] {:config config :key :max-leaves :value 0}))
     config))
 
 (defn generator

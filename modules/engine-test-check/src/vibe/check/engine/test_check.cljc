@@ -32,10 +32,10 @@
     :else (tg/vector g)))
 
 (defn- string-gen [opts]
-  (let [[n nth-codepoint] (gen/codepoint-range opts)
-        codepoint (tg/fmap nth-codepoint (tg/choose 0 (dec n)))]
+  (let [[n nth-codepoint] (gen/codepoint-range opts)]
     (tg/fmap gen/codepoints->string
-             (sized-vector codepoint (select-keys opts [:min-size :max-size])))))
+             (sized-vector (tg/fmap nth-codepoint (tg/choose 0 (dec n)))
+                           (select-keys opts [:min-size :max-size])))))
 
 (defn- recursive-gen
   "Like test.check's recursive-gen, but every value nests at most `max-depth`
