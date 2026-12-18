@@ -290,7 +290,7 @@
   "True when `x` is a promise or other thenable: always false off JavaScript."
   [x]
   #?(:cljs (and (some? x) (fn? (.-then x)))
-     :default (do #_:clj-kondo/ignore x false)))
+     :default (and (some? x) false)))
 
 (defn- value-outcome [bindings value]
   (if value
