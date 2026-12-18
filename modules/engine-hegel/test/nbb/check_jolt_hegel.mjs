@@ -42,15 +42,22 @@ if (!existsSync(resolve(checkout, "src/hegel/core.cljc"))) {
   ]);
 }
 
+const anyCommit = process.env.JOLT_HEGEL_ANY_COMMIT === "1";
+
 let head;
 try {
-  head = execFileSync("git", ["-C", checkout, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  head = execFileSync("git", ["-C", checkout, "rev-parse", "HEAD"],
+                      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 } catch {
-  fail([`${checkout} is not a git checkout, so its commit can't be checked.`,
-        "Set JOLT_HEGEL_ANY_COMMIT=1 to run anyway."]);
+  if (!anyCommit) {
+    fail([`${checkout} is not a git checkout, so its commit can't be checked.`,
+          "Set JOLT_HEGEL_ANY_COMMIT=1 to run anyway."]);
+  }
+  console.log(`jolt-hegel: ${checkout}, not a git checkout; commit unchecked (JOLT_HEGEL_ANY_COMMIT=1)`);
+  process.exit(0);
 }
 
-if (head !== pin && process.env.JOLT_HEGEL_ANY_COMMIT !== "1") {
+if (head !== pin && !anyCommit) {
   fail([
     `${checkout} is at ${head},`,
     `but modules/engine-hegel pins jolt-hegel ${pin}.`,

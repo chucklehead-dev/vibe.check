@@ -68,4 +68,5 @@ cd test/nbb && npm ci && JOLT_HEGEL=../../../../../jolt-hegel npm test
 
 Before the suite runs, `check_jolt_hegel.mjs` refuses a checkout at another
 commit, so a local run can't qualify the engine against code it doesn't depend
-on. Set `JOLT_HEGEL_ANY_COMMIT=1` to run against another commit on purpose.
+on. Set `JOLT_HEGEL_ANY_COMMIT=1` to run against another commit, or a
+checkout that is not a git repository, on purpose.
