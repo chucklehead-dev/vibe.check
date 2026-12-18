@@ -538,7 +538,7 @@
   "Checks that return a promise; ClojureScript only."
   #?(:cljs [#'async-trials #'async-undeclared-promises-are-reported] :default []))
 
-(def ^:private async-check-names
+(def async-check-names
   "The names of async-checks, for `deftests`: compiled ClojureScript expands
   it on the JVM, where async-checks is empty."
   '[async-trials async-undeclared-promises-are-reported])
@@ -561,7 +561,8 @@
   (let [compiled-cljs? (contains? &env :ns)
         js? (or compiled-cljs? #?(:cljs true :default false))
         deftest-sym (if compiled-cljs? 'cljs.test/deftest `deftest)
-        async-sym (if compiled-cljs? 'cljs.test/async `ct/async)]
+        async-sym (if compiled-cljs? 'cljs.test/async `ct/async)
+        is-sym (if compiled-cljs? 'cljs.test/is `is)]
     `(do
        ~@(for [check checks
                :let [n (:name (meta check))]]
@@ -570,4 +571,10 @@
        ~@(for [n (when js? async-check-names)]
            `(~deftest-sym ~(symbol (str "conformance-" n))
               (~async-sym done#
-                (run-async-check ~(symbol "vibe.check.conformance.suite" (str n)) ~config done#)))))))
+                (run-async-check ~(symbol "vibe.check.conformance.suite" (str n)) ~config done#))))
+       ;; async-check-names is kept by hand; fail when it drifts from
+       ;; async-checks, which would leave an async check without a test.
+       ~@(when js?
+           [`(~deftest-sym ~'conformance-async-check-names-match
+               (~is-sym (= (set async-check-names)
+                           (set (map (comp :name meta) async-checks)))))]))))
