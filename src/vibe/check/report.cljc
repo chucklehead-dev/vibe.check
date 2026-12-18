@@ -54,17 +54,26 @@
   #?(:jank (pr-str value)
      :default (binding [*print-length* 32 *print-level* 8] (pr-str value))))
 
+(defn- label
+  "A keyword's name, or the printed value of anything else."
+  [x]
+  (if (keyword? x) (name x) (show x)))
+
 (defn- engine-name [run]
   (let [{:keys [id host]} (:engine run)]
-    (str (when id (name id)) (when host (str " on " (name host))))))
+    (str (label id) (when host (str " on " (label host))))))
 
-(defn headline
-  "One line: status, property origin, engine and counts."
-  [run]
-  (if-not (map? run)
-    (str "ERROR not a run result: " (show run))
-    (let [{:keys [requested trials passed discarded]} (:counts run)]
-      (str (str/upper-case (name (or (:status run) :unknown)))
+(defn- problem-lines
+  "Why `value` is not a run result, from vibe.check.result/explain-run."
+  [value]
+  (let [problems (host/try-catch-all (result/explain-run value) _ nil)]
+    (if (seq problems)
+      (for [{:keys [path message]} problems] (str "problem: " (show path) " " message))
+      ["problem: the value could not be checked"])))
+
+(defn- valid-headline [run]
+  (let [{:keys [requested trials passed discarded]} (:counts run)]
+      (str (str/upper-case (name (:status run)))
            " " (get-in run [:property :origin])
            " (" (engine-name run) ")"
            (case (:status run)
@@ -74,7 +83,18 @@
              :fail (str " after " trials " trials")
              :exhausted (str ", " passed " of " requested " valid trials, "
                              discarded " discarded")
-             "")))))
+             ""))))
+
+(defn- valid-run? [value]
+  (boolean (host/try-catch-all (result/run? value) _ false)))
+
+(defn headline
+  "One line: status, property origin, engine and counts. Total: a value that
+  is not a conforming run result gets an INVALID line instead."
+  [run]
+  (or (when (valid-run? run)
+        (host/try-catch-all (valid-headline run) _ nil))
+      (str "INVALID run result: " (show (if (map? run) (select-keys run [:status :engine :property]) run)))))
 
 (defn- cause-line [{:keys [kind type message data]}]
   (case kind
@@ -84,10 +104,7 @@
               (str "threw " type (when message (str ": " message))))
     (show kind)))
 
-(defn details
-  "Lines that explain `run` beyond its headline: evidence for a failure, the
-  refusal for an unsupported run, the problem for an error, and warnings."
-  [run]
+(defn- valid-details [run]
   (let [lines
         (case (:status run)
           :fail
@@ -102,31 +119,43 @@
               (conj "replay: (vibe.check/replay-portable prop (vibe.check/portable-example run))")))
 
           :exhausted
-          [(str "discards: " (name (get-in run [:exhausted :discard]))
+          [(str "discards: " (label (get-in run [:exhausted :discard]))
                 " (assume! or a such-that generator rejected too many inputs)")]
 
           :unsupported
           (let [{:keys [phase capabilities operation generator reason]} (:unsupported run)]
             (cond-> [(str "the engine lacks " (if (seq capabilities) (show capabilities) "a generator")
-                          " (" (name phase) ")")]
+                          " (" (label phase) ")")]
               operation (conj (str "operation: " operation))
               generator (conj (str "generator: " (show generator)))
               reason (conj (str "reason: " (show reason)))))
 
           :error
           (let [{:keys [phase message data]} (:error run)]
-            (cond-> [(str "error (" (some-> phase name) "): " message)]
+            (cond-> [(str "error (" (label phase) "): " message)]
               (seq data) (conj (str "data: " (show data)))))
 
           [])]
     (into lines
-          (for [{:keys [kind capabilities]} (:warnings run)]
-            (str "warning: " (name kind) " " (show capabilities))))))
+          (when (sequential? (:warnings run))
+            (for [w (:warnings run)]
+              (str "warning: " (label (:kind w)) " " (show (:capabilities w))))))))
+
+(defn details
+  "Lines that explain `run` beyond its headline: evidence for a failure, the
+  refusal for an unsupported run, the problem for an error, and warnings.
+  Total: for a value that is not a conforming run result, the problems
+  vibe.check.result/explain-run finds."
+  [run]
+  (or (when (valid-run? run)
+        (host/try-catch-all (vec (valid-details run)) _ nil))
+      (vec (problem-lines run))))
 
 (defn explain
-  "A readable, multi-line explanation of `run`."
+  "A readable, multi-line explanation of any value: a run result, or why a
+  value is not one. Never throws."
   [run]
-  (str/join "\n" (cons (headline run) (map #(str "  " %) (when (map? run) (details run))))))
+  (str/join "\n" (cons (headline run) (map #(str "  " %) (details run)))))
 
 ;; ---------------------------------------------------------------------------
 ;; Counting runner

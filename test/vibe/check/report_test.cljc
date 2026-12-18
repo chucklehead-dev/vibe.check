@@ -73,3 +73,33 @@
                    #(report/counting-runner {:reporter 7})
                    #(report/run! (report/counting-runner) "x" :not-a-thunk)]]
       (is (p/usage-error? (host/try-catch-all (thunk) e e))))))
+
+(def invalid-values
+  "Values a thunk could return that are not run results."
+  [{:status 1 :engine {:id 1}}
+   {:status :pass}
+   {:status :fail :engine 5 :warnings 3}
+   (assoc (:pass runs) :engine {:id "stub"})
+   nil
+   42
+   "pass"
+   [:pass]])
+
+(deftest explanations-are-total
+  (doseq [value invalid-values]
+    (testing (pr-str value)
+      (let [text (report/explain value)]
+        (is (string? text))
+        (is (str/starts-with? text "INVALID run result"))
+        (is (str/includes? text "problem:") "explain-run's diagnostics are included")))))
+
+(deftest the-runner-keeps-going-after-an-invalid-result
+  (let [runner (report/counting-runner)
+        out (with-out-str
+              (doseq [value invalid-values]
+                (report/run! runner "invalid" (constantly value)))
+              (report/run! runner "ok" (constantly (:pass runs))))]
+    (is (= {:runs 9 :pass 1 :fail 0 :error 8 :skip 0} (report/counts runner)))
+    (is (str/includes? out "invalid: INVALID run result"))
+    (is (str/includes? out "problem: [:status] unknown run status"))
+    (is (str/includes? out "ok: PASS report/p"))))

@@ -29,7 +29,8 @@ tests, and `clojure.test` assertions in a body decide each trial:
 
 ```clojure
 (require '[clojure.test :refer [deftest is use-fixtures]]
-         '[vibe.check.clojure-test :as vct :refer [check! defspec]])
+         '[vibe.check.clojure-test :as vct :refer [check! defspec]]
+         '[vibe.check.trace :as trace])
 
 (use-fixtures :once (vct/options-fixture {:engine test-check/engine}))
 
