@@ -333,7 +333,8 @@
   [used promise]
   ;; Node ends the process on an unhandled rejection; this one is reported as
   ;; :unsupported instead.
-  #?(:cljs (.catch promise (fn [_] nil)) :default #_:clj-kondo/ignore promise)
+  ;; Through .then, which every thenable has; not every one has .catch.
+  #?(:cljs (.then promise nil (fn [_] nil)) :default #_:clj-kondo/ignore promise)
   (swap! used conj :async-trial)
   (throw (unsupported-signal :async-trial 'promise)))
 

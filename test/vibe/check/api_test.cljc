@@ -90,7 +90,12 @@
        (is (thrown-with-msg? js/Error #"needs capability :async-trial"
                              (prop/evaluate-trial p {:x 0} {:engine :stub :used (atom #{})})))
        (is (= {:outcome :unsupported :capability :async-trial}
-              (prop/replay-example p {:bindings {:x 0}}))))))
+              (prop/replay-example p {:bindings {:x 0}})))
+       (testing "a thenable without .catch is still unsupported, not a failure"
+         (let [bare (prop/for-all {:id "api/thenable"} [x (gen/integer 0 1)]
+                      #js {:then (fn [_ on-reject] (on-reject (js/Error. "no")))})]
+           (is (thrown-with-msg? js/Error #"needs capability :async-trial"
+                                 (prop/evaluate-trial bare {:x 0} {:engine :stub :used (atom #{})}))))))))
 
 #?(:cljs
    (deftest check-async-awaits-on-a-capable-engine

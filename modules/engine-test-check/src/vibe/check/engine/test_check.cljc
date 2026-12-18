@@ -52,11 +52,14 @@
 (defn- such-that-exhausted? [e]
   (str/starts-with? (or (ex-message e) "") "Couldn't satisfy such-that predicate"))
 
+(defn- trial-ops [counters]
+  {:assume (fn [c]
+             (when-not c
+               (swap! counters update :assumption-rejections inc)
+               (throw (property/discard-signal))))})
+
 (defn- evaluator [prop used counters]
-  (let [ops {:assume (fn [c]
-                       (when-not c
-                         (swap! counters update :assumption-rejections inc)
-                         (throw (property/discard-signal))))}]
+  (let [ops (trial-ops counters)]
     (fn [bindings]
       (property/evaluate-trial prop bindings
                                {:engine :test-check :ops ops :capabilities capabilities :used used}))))
@@ -164,10 +167,7 @@
            max-attempts (* requested (inc (or max-discard-ratio default-max-discard-ratio)))
            used (atom #{})
            counters (fresh-counters)
-           ops {:assume (fn [c]
-                          (when-not c
-                            (swap! counters update :assumption-rejections inc)
-                            (throw (property/discard-signal))))}
+           ops (trial-ops counters)
            evaluate (fn [bindings]
                       (property/evaluate-trial-async
                        prop bindings
@@ -219,10 +219,38 @@
        (-> (js/Promise.resolve nil)
            (.then #(search 0 (tg/make-size-range-seq 200) (random/make-random (or seed 0))))
            (.then (fn [failure]
+                    ;; As in the synchronous run, re-evaluate the reported
+                    ;; inputs so that a flaky property is an :error rather
+                    ;; than misleading evidence.
+                    (if-not failure
+                      nil
+                      (let [again (fn [{:keys [bindings]}]
+                                    (property/evaluate-trial-async
+                                     prop bindings
+                                     {:engine :test-check :ops (trial-ops (fresh-counters))
+                                      :capabilities capabilities :used (atom #{})}))]
+                        ;; One after the other: without AsyncLocalStorage only
+                        ;; one asynchronous trial may be in flight.
+                        (-> (again (:original failure))
+                            (.then (fn [original]
+                                     (.then (again (:minimal failure))
+                                            (fn [minimal]
+                                              (assoc failure :reproduced
+                                                     {:original original :minimal minimal}))))))))))
+           (.then (fn [failure]
                     (finish
                      (cond
+                       (and failure
+                            (not (and (failing? (get-in failure [:reproduced :original]))
+                                      (failing? (get-in failure [:reproduced :minimal])))))
+                       (engine/error-result eng prop :run "failure did not reproduce on re-evaluation"
+                                            {:original (get-in failure [:reproduced :original :outcome])
+                                             :minimal (get-in failure [:reproduced :minimal :outcome])})
+
                        failure
-                       (assoc base :status :fail :failure failure :engine-data {:seed (or seed 0)})
+                       (assoc base :status :fail
+                              :failure (select-keys (:reproduced failure) [:original :minimal])
+                              :engine-data {:seed (or seed 0)})
 
                        (< (:passed @counters) requested)
                        (assoc base :status :exhausted :discards :all :exhausted {:discard :assumption})
