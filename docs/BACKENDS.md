@@ -13,7 +13,7 @@ with `:unsupported`. It is never reported as a failure.
 | --- | --- | --- |
 | `modules/engine-test-check` (`vibe.check.engine.test-check`) | test.check | in this repository |
 | `modules/engine-hegel` (`vibe.check.engine.hegel`) | [jolt-hegel](https://github.com/chucklehead-dev/jolt-hegel), Hegel through libhegel | in this repository |
-| hegel-clj engine | hegel-clj, the JVM Hegel client | planned |
+| `modules/engine-hegel-clj` (`vibe.check.engine.hegel-clj`) | [hegel-clj](https://github.com/aphyr/hegel-clj), Hegel on the JVM through hegel-java | in this repository |
 
 ## Capabilities vary by engine and by host
 
@@ -30,15 +30,15 @@ Cells show the capabilities that a module's CI qualifies through the
 conformance suite. "Planned" and "not qualified" mean the suite has not run
 there.
 
-| Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb) | test.check: ClojureScript | hegel-clj: JVM |
+| Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb) | test.check: ClojureScript | hegel-clj: JVM (CI: Linux amd64) |
 | --- | --- | --- | --- | --- | --- | --- |
-| generated bindings, `assume!` | yes | yes | not qualified | yes | planned | planned |
-| `:shrinking` | yes | yes (Hegel native) | not qualified | yes (Hegel native) | planned | planned |
-| `:portable-replay` | yes | yes | not qualified | yes | planned | planned |
-| `:draw-during-trial` | no | yes | not qualified | yes | no | planned |
-| `:target` | no | yes | not qualified | yes | no | planned |
-| `:events`, `:observations` | no | yes | not qualified | yes | no | planned |
-| `:native-replay` | no | with a deployment identity | not qualified | with a deployment identity | no | planned |
+| generated bindings, `assume!` | yes | yes | not qualified | yes | planned | yes |
+| `:shrinking` | yes | yes (Hegel native) | not qualified | yes (Hegel native) | planned | yes (Hegel native) |
+| `:portable-replay` | yes | yes | not qualified | yes | planned | yes |
+| `:draw-during-trial` | no | yes | not qualified | yes | no | yes |
+| `:target` | no | yes | not qualified | yes | no | yes |
+| `:events`, `:observations` | no | yes | not qualified | yes | no | no (hegel-java 0.11 has neither) |
+| `:native-replay` | no | with a deployment identity | not qualified | with a deployment identity | no | yes (hegel-java reproduce blobs) |
 
 The core itself runs on Babashka, Jolt, JVM Clojure and nbb. It is written in
 portable `.cljc`, including its SHA-256, so that ClojureCLR, jank and other
@@ -46,6 +46,19 @@ ClojureScript hosts can follow. On nbb, jolt-hegel reaches libhegel through
 koffi; it runs on Linux in this repository's CI (see `test/nbb` and
 `modules/engine-hegel/test/nbb`). There, 64-bit draws past 2^53 arrive as the
 nearest double, and test.check has not been run yet.
+
+The two Hegel engines share Hegel's search and shrinking but not their
+bindings, so they agree on verdicts and differ in detail. jolt-hegel records
+native failures as replay bundles with deployment provenance. hegel-clj
+records hegel-java's reproduce blob, and its references are tied to the
+hegel-clj and hegel-java versions in the engine's `:version`, which
+`replay-native` checks. hegel-clj 0.1.1 pins hegel-java 0.11.1 (libhegel
+0.51.0), while jolt-hegel follows newer libhegel releases. hegel-clj runs only
+on the JVM, on Java 22 or later. hegel-java bundles libhegel only for Linux
+amd64 and arm64, Windows amd64 and arm64, and macOS arm64. Other platforms,
+Intel macOS included, need a libhegel 0.51.0 supplied through
+`HEGEL_LIBHEGEL_PATH` (see [the module README](../modules/engine-hegel-clj/README.md#platforms)).
+The hegel-clj column is qualified by CI on Linux amd64 only.
 
 ## Adding a backend
 
