@@ -39,14 +39,16 @@ there.
 | `:target` | no | yes | not qualified | yes | no | yes |
 | `:events`, `:observations` | no | yes | not qualified | yes | no | no (hegel-java 0.11 has neither) |
 | `:native-replay` | no | with a deployment identity | not qualified | with a deployment identity | no | yes (hegel-java reproduce blobs) |
-| `:async-trial` | no (no promises) | no | not qualified | not yet | yes | no (no promises) |
+| `:async-trial` | no (no promises) | no | not qualified | yes (no `:native-replay` for awaited properties) | yes | no (no promises) |
 
 The core itself runs on Babashka, Jolt, JVM Clojure and nbb. It is written in
 portable `.cljc`, including its SHA-256, so that ClojureCLR, jank and other
 ClojureScript hosts can follow. On nbb, jolt-hegel reaches libhegel through
 koffi; it runs on Linux in this repository's CI (see `test/nbb` and
 `modules/engine-hegel/test/nbb`). There, 64-bit draws past 2^53 arrive as the
-nearest double.
+nearest double. jolt-hegel awaits promise-returning properties with
+`hegel.core/run-test-async!`; their failures carry portable evidence but no
+native replay reference, because Hegel replays bundles synchronously.
 
 test.check runs on nbb from its source, with one namespace replaced (see
 `modules/engine-test-check/README.md`). For a given seed within JavaScript's

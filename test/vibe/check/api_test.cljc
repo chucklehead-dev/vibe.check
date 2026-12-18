@@ -180,6 +180,25 @@
              (.then done))))))
 
 #?(:cljs
+   (deftest a-microtask-queued-by-a-synchronous-trial-gets-no-trial-context
+     ;; A body that returns a plain value has ended when it returns, even
+     ;; though check-async only learns that through a promise.
+     (t/async done
+       (let [late (atom [])
+             prop* (prop/for-all {:id "api/sync-return-microtask" :async? true} [x (gen/integer 0 1)]
+                     (js/queueMicrotask
+                      #(swap! late conj (try (prop/assume! true) :reached
+                                             (catch :default e (:type (ex-data e))))))
+                     true)]
+         (-> (check/check-async {:engine async-stub} prop*)
+             (.then (fn [result]
+                      (is (= :pass (:status result)))
+                      (is (seq @late))
+                      (is (every? #{::prop/no-trial} @late))))
+             (.catch (fn [e] (is (nil? e))))
+             (.then done))))))
+
+#?(:cljs
    (deftest without-async-local-storage-one-async-run-may-be-in-flight
      ;; Browsers lack AsyncLocalStorage; simulate that host by hiding it.
      (t/async done

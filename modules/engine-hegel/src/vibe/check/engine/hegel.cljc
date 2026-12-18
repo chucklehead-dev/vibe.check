@@ -27,8 +27,10 @@
             [vibe.check.property :as property]))
 
 (def base-capabilities
-  #{:draw-during-trial :target :events :observations :assume
-    :shrinking :portable-replay})
+  "On ClojureScript the engine also awaits bodies that return promises."
+  (cond-> #{:draw-during-trial :target :events :observations :assume
+            :shrinking :portable-replay}
+    #?(:cljs true :default false) (conj :async-trial)))
 
 (def capabilities
   "Capabilities of an engine built with a deployment identity."
@@ -105,8 +107,8 @@
 (defn- fresh-counters []
   (atom {:trials 0 :passed 0 :discarded 0 :assumption-rejections 0}))
 
-(defn- case-fn [prop compiled used counters unsupported]
-  (let [ops {:draw-during-trial (fn [d label]
+(defn- trial-ops [counters]
+  {:draw-during-trial (fn [d label]
                                   (let [gen (compile-generator d)]
                                     (if label (h/draw! gen label) (h/draw! gen))))
              :assume (fn [c]
@@ -114,27 +116,62 @@
                        (h/assume! c))
              :target (fn [score label] (h/target! score label))
              :events (fn [label] (h/event! label))
-             :observations (fn [value label] (h/observe! value label))}]
-    (fn [_]
-      (swap! counters update :trials inc)
-      (host/try-catch-all
-        (let [bindings (reduce (fn [m [k gen]] (assoc m k (h/draw! gen (name k)))) {} compiled)
-              trial (property/evaluate-trial prop bindings
-                                             {:engine :hegel :ops ops :capabilities capabilities
-                                              :used used :propagate? runner-signal/propagate?})]
-          (case (:outcome trial)
-            :pass (swap! counters update :passed inc)
-            :fail (throw (ex-info "vibe.check trial failed"
-                                  {::trial trial :hegel/origin (failure-origin trial)}))))
-        e
-        (cond
-          (assumption-signal? e) (do (swap! counters update :discarded inc) (throw e))
-          (property/stop-signal? e)
-          (do (reset! unsupported e)
-              ;; Inconclusive errors leave Hegel's run immediately instead of
-              ;; becoming an interesting (failing) test case.
-              (throw (ex-info (ex-message e) (assoc (ex-data e) :hegel/inconclusive? true))))
-          :else (throw e))))))
+             :observations (fn [value label] (h/observe! value label))})
+
+(defn- draw-bindings [compiled]
+  (reduce (fn [m [k gen]] (assoc m k (h/draw! gen (name k)))) {} compiled))
+
+(defn- trial-result!
+  "Count a trial outcome, or throw the failure for Hegel to shrink."
+  [counters trial]
+  (case (:outcome trial)
+    :pass (swap! counters update :passed inc)
+    :fail (throw (ex-info "vibe.check trial failed"
+                          {::trial trial :hegel/origin (failure-origin trial)}))))
+
+(defn- case-error
+  "Turn an error from a case into the error Hegel should see, always thrown."
+  [counters unsupported e]
+  (cond
+    (assumption-signal? e) (do (swap! counters update :discarded inc) (throw e))
+    (property/stop-signal? e)
+    (do (reset! unsupported e)
+        ;; Inconclusive errors leave Hegel's run immediately instead of
+        ;; becoming an interesting (failing) test case.
+        (throw (ex-info (ex-message e) (assoc (ex-data e) :hegel/inconclusive? true))))
+    :else (throw e)))
+
+(defn- trial-opts [used counters]
+  {:engine :hegel :ops (trial-ops counters) :capabilities capabilities
+   :used used :propagate? runner-signal/propagate?})
+
+(defn- case-fn [prop compiled used counters unsupported]
+  (fn [_]
+    (swap! counters update :trials inc)
+    (host/try-catch-all
+      (trial-result! counters
+                     (property/evaluate-trial prop (draw-bindings compiled) (trial-opts used counters)))
+      e
+      (case-error counters unsupported e))))
+
+#?(:cljs
+   (defn- reject-with
+     "Call f; a throw becomes a rejected promise. nbb would wrap an error
+     thrown out of a promise callback."
+     [f]
+     (try (f) (catch :default e (js/Promise.reject e)))))
+
+#?(:cljs
+   (defn- async-case-fn [prop compiled used counters unsupported]
+     (fn [_]
+       (swap! counters update :trials inc)
+       (-> (js/Promise.resolve nil)
+           (.then (fn [_]
+                    (reject-with
+                     #(property/evaluate-trial-async prop (draw-bindings compiled)
+                                                     (trial-opts used counters)))))
+           (.then (fn [trial] (reject-with #(trial-result! counters trial)))
+                  (fn [e] (reject-with #(case-error counters unsupported (host/unwrap-error e)))))))))
 
 (defn- native-reference [config prop native]
   (let [identity (identity/of prop)]
@@ -143,24 +180,49 @@
      :property identity
      :bundle (bundle/from-result (provenance config identity) native)}))
 
+(defn- native-run-options [prop opts]
+  (run-options (assoc opts :observations?
+                      (boolean (some #{:events :observations} (:requires prop))))))
+
+(defn- run-error [config prop unsupported e]
+  (cond
+    @unsupported (engine/stop-result (:engine config) prop @unsupported)
+    (exhausted-error? e) ::exhausted
+    :else (assoc (engine/error-result (:engine config) prop :run (ex-message e)
+                                      (select-keys (ex-data e) [:type :seed]))
+                 ::thrown true)))
+
+(declare run-result)
+
 (defn- run [config prop compiled opts]
   (let [used (atom #{})
         counters (fresh-counters)
-        unsupported (atom nil)
-        base (engine/base-result (:engine config) prop)
+        unsupported (atom nil)]
+    (run-result config prop opts used counters
+                (host/try-catch-all
+                  (h/run-test! (native-run-options prop opts)
+                               (case-fn prop compiled used counters unsupported))
+                  e
+                  (run-error config prop unsupported e)))))
+
+#?(:cljs
+   (defn- run-async [config prop compiled opts]
+     (let [used (atom #{})
+           counters (fresh-counters)
+           unsupported (atom nil)]
+       (-> (js/Promise.resolve nil)
+           (.then (fn [_]
+                    (reject-with
+                     #(h/run-test-async! (native-run-options prop opts)
+                                         (async-case-fn prop compiled used counters unsupported)))))
+           (.then identity
+                  (fn [e] (run-error config prop unsupported (host/unwrap-error e))))
+           (.then (fn [native] (run-result config prop opts used counters native)))))))
+
+(defn- run-result [config prop opts used counters native]
+  (let [base (engine/base-result (:engine config) prop)
         counts #(select-keys @counters [:trials :passed :discarded])
         discard-class #(if (pos? (:assumption-rejections @counters)) :assumption :generator)
-        native (host/try-catch-all
-                 (h/run-test! (run-options (assoc opts :observations?
-                                                  (boolean (some #{:events :observations} (:requires prop)))))
-                              (case-fn prop compiled used counters unsupported))
-                 e
-                 (cond
-                   @unsupported (engine/stop-result (:engine config) prop @unsupported)
-                   (exhausted-error? e) ::exhausted
-                   :else (assoc (engine/error-result (:engine config) prop :run (ex-message e)
-                                                     (select-keys (ex-data e) [:type :seed]))
-                                ::thrown true)))
         partial
         (cond
           (= ::exhausted native)
@@ -179,7 +241,9 @@
             (cond-> (assoc base :status :fail
                            :failure {:original original :minimal minimal})
               (some? (:seed native)) (assoc :engine-data {:seed (:seed native)})
-              (:hegel-sha config)
+              ;; Hegel replays bundles synchronously, so an awaited
+              ;; property's failure carries portable evidence only.
+              (and (:hegel-sha config) (not (contains? @used :async-trial)))
               (assoc :replay (if (:flaky? native)
                                {}
                                {:native (native-reference config prop native)}))))
@@ -229,6 +293,7 @@
               :version engine-version
               :capabilities (capabilities-on (hegel-host/runtime) config)
               :compile compile-generator
-              :run (fn [prop compiled opts] (run config prop compiled opts))}
+              :run (fn [prop compiled opts] (run config prop compiled opts))
+              #?@(:cljs [:run-async (fn [prop compiled opts] (run-async config prop compiled opts))])}
        replay?
        (assoc :replay-native (fn [prop reference opts] (replay-native config prop reference opts)))))))
