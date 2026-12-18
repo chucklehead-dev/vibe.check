@@ -1,0 +1,21 @@
+{
+  "name": "vibe-check-malli-nbb-tests",
+  "private": true,
+  "description": "The Malli module's suite on nbb, on the test.check and Hegel engines",
+  "type": "module",
+  "scripts": {
+    "pretest": "node fetch_malli.mjs && node ../../../engine-test-check/test/nbb/fetch_test_check.mjs && node ../../../engine-hegel/test/nbb/check_jolt_hegel.mjs",
+    "test": "nbb --classpath ../../../engine-test-check/nbb:../../../engine-test-check/test/nbb/.test.check/src/main/clojure:.malli/malli/src:.malli/dynaload/src:../../../../src:../../../engine-test-check/src:../../../engine-hegel/src:../../src:..:${JOLT_HEGEL:-../../../../../jolt-hegel}/src malli_runner.cljs"
+  },
+  "devDependencies": {
+    "koffi": "3.5.1",
+    "nbb": "1.6.215"
+  },
+  "optionalDependencies": {
+    "@hegeldev/hegel-darwin-arm64": "0.6.7",
+    "@hegeldev/hegel-linux-arm64": "0.6.7",
+    "@hegeldev/hegel-linux-x64": "0.6.7",
+    "@hegeldev/hegel-win32-arm64": "0.6.7",
+    "@hegeldev/hegel-win32-x64": "0.6.7"
+  }
+}

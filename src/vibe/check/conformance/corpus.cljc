@@ -107,6 +107,23 @@
   [start limit trace]
   (= limit (+ start (count (filter #{:inc} trace)) (- (count (filter #{:dec} trace))))))
 
+;; Helpers for the extended generator entries.
+
+(defn finite-double?
+  "True for a number that is neither infinite nor NaN."
+  [x]
+  (<= -1.7976931348623157E308 x 1.7976931348623157E308))
+
+(defn leaves [t] (if (vector? t) (mapcat leaves t) [t]))
+
+(defn tree?
+  "True when `t` nests vectors of at most three elements at most `depth`
+  deep, with integers from 0 to 9 at the bottom."
+  [t depth]
+  (if (vector? t)
+    (and (pos? depth) (<= (count t) 3) (every? #(tree? % (dec depth)) t))
+    (and (integer? t) (<= 0 t 9))))
+
 (def entries
   [;; -- Domain validity and correlated inputs ---------------------------------
    {:id :scalar-domain
@@ -152,6 +169,36 @@
     :expect {:status :pass :discards :none}}
 
    ;; -- Failures -------------------------------------------------------------------
+   {:id :extended-domain
+    :property (for-all {:id (id "extended-domain")}
+                [d (gen/double {:min -1.5 :max 2.5})
+                 u (gen/double)
+                 s (gen/string {:max-size 5 :max-codepoint 0xFFFF})
+                 a (gen/string {:min-size 1 :max-size 3 :min-codepoint 97 :max-codepoint 99})
+                 o (gen/one-of [(gen/integer 0 3) (gen/elements [:x :y])])
+                 n (gen/optional (gen/integer 5 6))
+                 m (gen/map-of (gen/integer 0 1000) gen/boolean {:min-size 1 :max-size 4})
+                 t (gen/recursive (gen/integer 0 9) (fn [sub] (gen/vector sub {:max-size 3}))
+                                  {:max-depth 3})]
+                (let [s-cps (gen/string->codepoints s) a-cps (gen/string->codepoints a)]
+                  (and (number? d) (<= -1.5 d 2.5)
+                       (number? u) (finite-double? u)
+                       (string? s) (<= (count s-cps) 5) (every? #(and (<= 0 % 0xFFFF) (not (gen/surrogate? %))) s-cps)
+                       (<= 1 (count a-cps) 3) (every? #(<= 97 % 99) a-cps)
+                       (or (contains? #{0 1 2 3} o) (contains? #{:x :y} o))
+                       (contains? #{nil 5 6} n)
+                       (map? m) (<= 1 (count m) 4) (every? #(<= 0 % 1000) (keys m)) (every? boolean? (vals m))
+                       (tree? t 3))))
+    :expect {:status :pass :discards :none}}
+
+   {:id :recursive-failure
+    :property (for-all {:id (id "recursive-failure")}
+                [t (gen/recursive (gen/integer 0 9) (fn [sub] (gen/vector sub {:max-size 3}))
+                                  {:max-depth 3})]
+                (not (some #{9} (leaves t))))
+    :expect {:status :fail :discards :none :failure-kind :falsified}
+    :counterexample? (fn [{:keys [t]}] (and (tree? t 3) (some #{9} (leaves t))))}
+
    {:id :falsified-threshold
     :property (for-all {:id (id "falsified-threshold")} [x (gen/integer 0 1000)] (< x 500))
     :expect {:status :fail :discards :none :failure-kind :falsified}
