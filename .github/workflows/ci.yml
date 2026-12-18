@@ -24,7 +24,7 @@ jobs:
       - uses: DeLaGuardo/setup-clojure@13.7.0
         with:
           clj-kondo: latest
-      - run: clj-kondo --fail-level warning --lint src test modules/engine-test-check/src modules/engine-test-check/test modules/engine-hegel/src modules/engine-hegel/test modules/engine-hegel-clj/src modules/engine-hegel-clj/test modules/malli/src modules/malli/test
+      - run: clj-kondo --fail-level warning --lint src test modules/engine-test-check/src modules/engine-test-check/test modules/engine-hegel/src modules/engine-hegel/test modules/engine-hegel-clj/src modules/engine-hegel-clj/test modules/malli/src modules/malli/test modules/writ/src modules/writ/test
 
   core:
     name: core / ${{ matrix.host }}
@@ -207,21 +207,29 @@ jobs:
       - name: Test (JVM)
         run: clojure -M:test
 
-  malli:
-    name: Malli / ${{ matrix.engine }} / ${{ matrix.host }}
+  # Integration modules: each runs its suite on every engine and host.
+  integrations:
+    name: ${{ matrix.module.name }} / ${{ matrix.engine }} / ${{ matrix.host }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
+        module:
+          - {name: Malli, directory: modules/malli}
+          - {name: Writ, directory: modules/writ}
         host: [babashka, jolt, jvm]
         engine: [test.check, Hegel]
         include:
-          - host: jvm
+          - module: {name: Malli, directory: modules/malli}
+            host: jvm
+            engine: hegel-clj
+          - module: {name: Writ, directory: modules/writ}
+            host: jvm
             engine: hegel-clj
     defaults:
       run:
-        working-directory: modules/malli
+        working-directory: ${{ matrix.module.directory }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -296,6 +304,8 @@ jobs:
             directory: modules/engine-test-check/test/nbb
           - suite: Malli
             directory: modules/malli/test/nbb
+          - suite: Writ
+            directory: modules/writ/test/nbb
     defaults:
       run:
         working-directory: ${{ matrix.directory }}
@@ -306,7 +316,7 @@ jobs:
       # nbb loads source from a checkout, so fetch jolt-hegel at the commit that
       # the Hegel module's deps.edn pins.
       - name: Check out jolt-hegel at the pinned commit
-        if: matrix.suite == 'Hegel engine' || matrix.suite == 'Malli'
+        if: matrix.suite == 'Hegel engine' || matrix.suite == 'Malli' || matrix.suite == 'Writ'
         working-directory: .
         run: |
           set -euo pipefail
@@ -322,7 +332,7 @@ jobs:
       # checkout of the pinned commit between runs (fetch_test_check.mjs
       # verifies the commit and refetches on a mismatch).
       - name: Cache test.check source
-        if: matrix.suite == 'test.check engine' || matrix.suite == 'Malli'
+        if: matrix.suite == 'test.check engine' || matrix.suite == 'Malli' || matrix.suite == 'Writ'
         uses: actions/cache@v4
         with:
           path: modules/engine-test-check/test/nbb/.test.check
