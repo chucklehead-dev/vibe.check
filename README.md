@@ -4,7 +4,7 @@ One property-testing interface for the Clojure family, with many backends.
 Properties, generators and results are written once against vibe.check, and
 each backend runs them with whatever it can do on its host: test.check,
 jolt-hegel (Hegel on Jolt, Babashka, JVM and later jank, ClojureCLR and
-ClojureScript), and later hegel-clj on the JVM. Backends differ in features,
+ClojureScript), and hegel-clj on the JVM. Backends differ in features,
 and each one reports its capabilities, so a property that needs something a
 backend lacks is refused clearly instead of failing.
 
@@ -63,6 +63,7 @@ depends on nothing. Each backend is a module under `modules/`:
 | --- | --- | --- |
 | test.check | [`modules/engine-test-check`](modules/engine-test-check) | `org.clojure/test.check` (Babashka bundles it) |
 | Hegel | [`modules/engine-hegel`](modules/engine-hegel) | [jolt-hegel](https://github.com/chucklehead-dev/jolt-hegel) |
+| hegel-clj | [`modules/engine-hegel-clj`](modules/engine-hegel-clj) | [hegel-clj](https://github.com/aphyr/hegel-clj) (JVM, Java 22+) |
 
 See [backends](docs/BACKENDS.md) for the capability matrix by engine and host.
 
@@ -85,6 +86,7 @@ clojure -M:test
 
 cd modules/engine-test-check && bb test                 # test.check engine
 cd modules/engine-hegel && bb setup-native && bb test   # Hegel engine
+cd modules/engine-hegel-clj && clojure -M:test          # hegel-clj engine (JVM)
 ```
 
 ## License
