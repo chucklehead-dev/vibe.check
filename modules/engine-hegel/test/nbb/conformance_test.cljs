@@ -6,6 +6,7 @@
   Run from this directory with JOLT_HEGEL set to a jolt-hegel checkout at the
   commit deps.edn pins: `npm ci && npm test`."
   (:require [clojure.test :as t]
+            [vibe.check :as check]
             [vibe.check.engine :as engine]
             [vibe.check.gen :as gen]
             [vibe.check.property :as prop]
@@ -31,6 +32,26 @@
                                       (prop/for-all {:id "nbb/host"} [n (gen/integer 0 3)]
                                         (<= 0 n 3)))
                         [:engine :host]))))
+
+;; Awaited properties: Hegel shrinks across an await, and a failure carries
+;; portable evidence only, since Hegel replays bundles synchronously.
+(t/deftest hegel-awaits-and-shrinks-async-properties
+  (t/async done
+    (let [p (prop/for-all {:id "nbb/async-shrink" :async? true
+                           :requires #{:draw-during-trial}}
+                          [x (gen/integer 0 1000)]
+              (-> (js/Promise.resolve x)
+                  (.then (fn [x]
+                           (let [y (prop/draw! (gen/integer 0 10) "y")]
+                             (< (+ x y) 500))))))]
+      (-> (check/check-async {:engine engine :trials 200 :seed 7} p)
+          (.then (fn [result]
+                   (t/is (= :fail (:status result)))
+                   ;; The smallest failing x draws the largest y: 490 + 10.
+                   (t/is (= {:x 490} (get-in result [:failure :minimal :bindings])))
+                   (t/is (nil? (get-in result [:replay :native])))))
+          (.catch (fn [e] (t/is (nil? e))))
+          (.then done)))))
 
 ;; Async tests finish after run-tests returns, so take the verdict from the
 ;; summary cljs.test reports at the end of the whole run.
