@@ -28,8 +28,9 @@
             [vibe.check.gen :as gen]
             [vibe.check.property :as property]
             [vibe.check.stateful :as stateful])
-  (:import (dev.hegel AssumeRejected Database HegelException Hegel Reporter
-                      RunStatus Settings Verbosity)
+  (:import (dev.hegel AssumeRejected Database Generators HegelException Hegel Reporter
+                      RunStatus Settings TestCase Verbosity)
+           (dev.hegel.generators TextGenerator)
            (java.util Properties)))
 
 (def capabilities
@@ -38,12 +39,64 @@
 ;; ---------------------------------------------------------------------------
 ;; Generators
 
+(defn- composite
+  "A hegel-java composite generator. hegel-clj's composite-fn logs every
+  exception a draw throws, including hegel-java's ordinary StopTest when a
+  test case runs out of data, so build one directly."
+  [f]
+  (Generators/composite (reify java.util.function.Function
+                          (apply [_ tc] (f tc)))))
+
+(defn- recursive
+  "hegel-java has no bounded recursive generator, so draw the tree from
+  composites: a node at depth max-depth, or once max-leaves leaves are drawn,
+  is a leaf; any other node is a leaf or a branch, as Hegel chooses (shrinking
+  towards leaves). The leaf count lives in a thread-local for the value being
+  drawn, so nested and concurrent draws keep their own counts."
+  [leaf branch-fn {:keys [max-depth max-leaves]}]
+  (let [leaves (ThreadLocal.)
+        nodes (atom {})
+        node (fn node [depth]
+               (or (get @nodes depth)
+                   (let [branch (delay (branch-fn (node (inc depth))))
+                         n (composite
+                            (fn [^TestCase tc]
+                              (let [count (.get leaves)]
+                                (if (or (>= depth max-depth) (>= @count max-leaves)
+                                        (not (.draw tc (g/boolean))))
+                                  (do (vswap! count inc) (.draw tc leaf))
+                                  (.draw tc @branch)))))]
+                     (swap! nodes assoc depth n)
+                     n)))
+        root (node 0)]
+    (composite
+     (fn [^TestCase tc]
+       (let [outer (.get leaves)]
+         (.set leaves (volatile! 0))
+         (try (.draw tc root)
+              (finally (.set leaves outer))))))))
+
 (def compilers
   {;; g/integer is 32-bit; vibe.check integers are 64-bit.
    :integer (fn [[_ lo hi] _] (g/long lo hi))
    :boolean (fn [_ _] (g/boolean))
+   :double (fn [[_ {:keys [min max nan? infinity?]}] _]
+             (g/double (cond-> {:nan? (boolean nan?) :infinity? (boolean infinity?)}
+                         (some? min) (assoc :min min)
+                         (some? max) (assoc :max max))))
+   ;; hegel-java's text never contains surrogates.
+   :string (fn [[_ {:keys [min-codepoint max-codepoint] :as opts}] _]
+             (.codepoints ^TextGenerator (g/string (select-keys opts [:min-size :max-size]))
+                          (int (or min-codepoint 0))
+                          (int (or max-codepoint gen/max-codepoint))))
    :elements (fn [[_ values] _] (g/sampled-from values))
    :just (fn [[_ value] _] (g/just value))
+   :one-of (fn [[_ ds] walk] (g/one-of (mapv walk ds)))
+   :map-of (fn [[_ kd vd opts] walk] (g/map opts (walk kd) (walk vd)))
+   :recursive (fn [[_ leaf branch-fn opts] walk]
+                (recursive (walk leaf)
+                           (fn [subtree] (walk (branch-fn (gen/native :hegel-clj subtree))))
+                           (merge gen/default-recursion opts)))
    :tuple (fn [[_ & ds] walk] (g/tuple* (mapv walk ds)))
    :vector (fn [[_ d opts] walk] (g/vector (or opts {}) (walk d)))
    :set (fn [[_ d opts] walk] (g/set (or opts {}) (walk d)))
