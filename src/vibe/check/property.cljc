@@ -398,7 +398,11 @@
            call #(binding [*trial* ctx] ((:fn prop) bindings))
            als @async-local
            store {:ctx ctx :live? (atom true)}
-           settle (fn [] (if als (reset! (:live? store) false) (reset! async-trial nil)))]
+           settle (fn []
+                    ;; Once only: a plain return settles before the wrapper
+                    ;; promise's handlers run.
+                    (when (compare-and-set! (:live? store) true false)
+                      (when-not als (reset! async-trial nil))))]
        (when-not als
          (when (some? @async-trial)
            (throw (ex-info "another asynchronous vibe.check trial is in flight; without AsyncLocalStorage only one may run at a time"
@@ -411,8 +415,10 @@
                   (if (thenable? value)
                     (do (swap! used conj :async-trial)
                         (.then value resolve reject))
-                    (resolve value)))
-                (catch :default e (reject e)))))
+                    ;; A plain return ends the trial now: work it queued,
+                    ;; microtasks included, must not see it as live.
+                    (do (settle) (resolve value))))
+                (catch :default e (settle) (reject e)))))
            (.then (fn [value] (settle) (value-outcome bindings value))
                   (fn [e]
                     (settle)
