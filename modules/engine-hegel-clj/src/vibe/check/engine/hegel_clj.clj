@@ -10,7 +10,10 @@
 
   hegel-clj runs only on the JVM and needs Java 22 or later, because hegel-java
   reaches libhegel through the Foreign Function and Memory API. hegel-java
-  bundles libhegel, so there is nothing to install.
+  0.11.1 bundles libhegel 0.51.0 for Linux amd64/arm64, Windows amd64/arm64 and
+  macOS arm64, so nothing needs installing there. On any other platform,
+  Intel macOS included, set HEGEL_LIBHEGEL_PATH to a libhegel 0.51.0 library
+  file; see the module README.
 
   This is the first backend that was not extracted from jolt-hegel. It shares
   Hegel's search and shrinking with the jolt-hegel engine, but not its
