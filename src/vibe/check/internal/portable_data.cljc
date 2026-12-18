@@ -148,6 +148,15 @@
   (validated-node-count value limits invalid!)
   value)
 
+(defn canonical
+  "A copy of validated portable data built afresh, so no map, vector or key
+  carries metadata (which can hold any host object) from the original."
+  [value]
+  (cond
+    (map? value) (into {} (map (fn [[k v]] [(canonical k) (canonical v)])) value)
+    (vector? value) (into [] (map canonical) value)
+    :else value))
+
 (defn- scalar-text [value]
   (binding [*print-meta* false *print-readably* true
             *print-length* nil *print-level* nil]

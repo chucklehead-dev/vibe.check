@@ -199,7 +199,9 @@
         (let [safe (host/try-catch-all ((:redact opts) entry) _ (invalid-journal! :redaction-failed))]
           (when-not (and (map? safe) (every? entry-keys (keys safe)))
             (invalid-journal! :invalid-entry))
-          (let [event (assoc safe :rule rule-id)
+          ;; Keep a metadata-free copy: metadata is never validated and
+          ;; could carry anything past redaction.
+          (let [event (data/canonical (assoc safe :rule rule-id))
                 text (data/encode event data/limits (fn [_ reason] (invalid-journal! reason)))
                 size (+ bytes 1 (data/utf-8-size text))]
             (if (> size (:max-bytes opts))
@@ -532,12 +534,18 @@
   (let [weights (map :weight enabled)]
     (if (apply = weights)
       (nth enabled (draw [:integer 0 (dec (count enabled))] "vibe.check.stateful/rule"))
-      (let [total (reduce + weights)
+      ;; Scale by the largest weight first: finite weights can sum past the
+      ;; largest double, and the scaled ones sum to at most the rule count.
+      (let [heaviest (apply max weights)
+            scaled (mapv #(/ % heaviest) weights)
+            total (reduce + scaled)
             point (* total (/ (draw [:integer 0 (dec weight-resolution)] "vibe.check.stateful/rule")
                               weight-resolution))]
-        (loop [[rule & more] enabled acc 0.0]
-          (let [acc (+ acc (:weight rule))]
-            (if (or (empty? more) (< point acc)) rule (recur more acc))))))))
+        (loop [i 0 acc 0.0]
+          (let [acc (+ acc (nth scaled i))]
+            (if (or (= i (dec (count enabled))) (< point acc))
+              (nth enabled i)
+              (recur (inc i) acc))))))))
 
 (defn run-with-draw
   "Run a driver machine (see `driver-machine`) by drawing the choices: first

@@ -288,6 +288,39 @@
       (is (= 200 (+ rare common)))
       (is (< rare 60) (str "rare " rare " of 200")))))
 
+(deftest journals-keep-no-metadata
+  (let [secret (atom :secret)
+        seen (atom nil)
+        m {:initial-state 0
+           :rules [(sm/rule :r (fn [n]
+                                 (sm/entry! (with-meta {:input (with-meta [n] {:secret secret})}
+                                              {:secret secret}))
+                                 (inc n)))]}
+        p (for-all {:id "sm/metadata"} [] (reset! seen (sm/history! {:redact identity} m)) true)]
+    (trial p (scripted-draw [2]))
+    (is (= [{:rule "r" :input [0]} {:rule "r" :input [1]}] (:events @seen)))
+    (is (every? #(and (nil? (meta %)) (nil? (meta (:input %)))) (:events @seen))
+        "an opaque object in metadata does not survive into the history")
+    (is (nil? (meta (sm/validate-history! @seen))))))
+
+(deftest extreme-weights-still-choose-by-weight
+  (let [big #?(:cljs js/Number.MAX_VALUE :default Double/MAX_VALUE)
+        m {:initial-state []
+           :max-steps 1
+           :rules [(sm/rule :half {:weight (/ big 2)} #(conj % :half))
+                   (sm/rule :full {:weight big} #(conj % :full))]}
+        seen (atom nil)
+        p (for-all {:id "sm/extreme-weights"} [] (reset! seen (sm/run! m)) true)]
+    (testing "the sum of the weights would overflow; a zero draw picks the first rule"
+      (trial p (scripted-draw [1 0]))
+      (is (= [:half] @seen)))
+    (testing "the top of the range picks the last rule"
+      (trial p (scripted-draw [1 999999]))
+      (is (= [:full] @seen)))
+    (testing "a point just past a third picks the heavier rule"
+      (trial p (scripted-draw [1 340000]))
+      (is (= [:full] @seen)))))
+
 (deftest engines-without-state-machines-refuse-at-preflight
   (let [p (for-all {:id "sm/preflight"} [] (sm/run! (counter-machine 3)) true)
         result (engine/check (random-engine #{:assume}) p {:trials 5})]
