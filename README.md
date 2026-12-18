@@ -51,7 +51,9 @@ tests, and `clojure.test` assertions in a body decide each trial:
 
 A failing run reports its minimal example, its cause and how to replay it.
 `vibe.check.trace` and `vibe.check.history` check event traces and bounded
-operation histories (linearizability) inside any property, and
+operation histories (linearizability) inside any property,
+`vibe.check.event-contract` validates journals against the
+`hegel.operation-events` contract ([details](docs/EVENT_CONTRACT.md)), and
 `vibe.check.report` explains runs and counts them for suites with no test
 framework.
 

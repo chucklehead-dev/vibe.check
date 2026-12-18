@@ -319,7 +319,9 @@ readable explanation, and `counting-runner` counts outcomes for suites with no
 test framework.
 
 `vibe.check.trace` and `vibe.check.history` check event traces and bounded
-operation histories inside a property, on any engine.
+operation histories inside a property, on any engine. Trace rules assume no
+event format; `vibe.check.event-contract` validates events against a named,
+revisioned contract as a separate step (see [event contracts](EVENT_CONTRACT.md)).
 
 ## Trial and attempt budgets
 
@@ -484,8 +486,7 @@ attempt budget (`:max-discard-ratio`) in `modules/engine-test-check`, and Hegel'
 
 ## Deliberately out of scope
 
-The portable engine, stateful portability, the canonical operation-event
-profile (jolt-hegel's `hegel.event-contract`), Malli and Writ adapters, the
+The portable engine, stateful portability, Malli and Writ adapters, the
 test.check compatibility façade, test.check native (seed) replay and test.check
 support for events and observations are deferred until the two engines have
 settled this contract. Per-engine options such as seed and size have no shared

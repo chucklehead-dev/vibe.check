@@ -5,6 +5,8 @@
             [vibe.check.api-test]
             [vibe.check.clojure-test-test]
             [vibe.check.digest-test]
+            [vibe.check.event-contract-test]
+            [vibe.check.event-domains-test]
             [vibe.check.history-test]
             [vibe.check.infer-test]
             [vibe.check.replay-test]
@@ -36,5 +38,7 @@
              'vibe.check.api-test
              'vibe.check.trace-test
              'vibe.check.history-test
+             'vibe.check.event-domains-test
+             'vibe.check.event-contract-test
              'vibe.check.report-test
              'vibe.check.clojure-test-test)
