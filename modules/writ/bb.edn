@@ -1,0 +1,15 @@
+{:paths ["src"]
+ ;; Babashka bundles test.check.
+ :deps {io.github.chucklehead-dev/vibe.check {:local/root "../.."}}
+ :tasks
+ {test {:extra-paths ["test"]
+        :extra-deps {io.github.chucklehead-dev/vibe.check.engine-test-check
+                     {:local/root "../engine-test-check"}}
+        :task ((requiring-resolve 'vibe.check.writ.test-runner/-main) "test-check")}
+  setup-native {:extra-deps {io.github.chucklehead-dev/vibe.check.engine-hegel
+                             {:local/root "../engine-hegel"}}
+                :task ((requiring-resolve 'hegel.install/-main) "setup")}
+  test-hegel {:extra-paths ["test"]
+              :extra-deps {io.github.chucklehead-dev/vibe.check.engine-hegel
+                           {:local/root "../engine-hegel"}}
+              :task ((requiring-resolve 'vibe.check.writ.test-runner/-main) "hegel")}}}

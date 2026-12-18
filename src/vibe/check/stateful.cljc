@@ -42,6 +42,8 @@
   - prop/assume! inside a step rejects that rule only: the state is kept, any
     journal entries it made are dropped, and the machine goes on. Outside a
     step (an invariant, the body around run!) it discards the trial as usual.
+    The rejection is a control signal (prop/control-signal?), so code in a
+    step that wraps errors can let it through.
   - Invariants run before the first rule and after every applied rule.
   - A step, precondition or invariant that throws, or an invariant that returns
     false, fails the trial with a thrown cause whose data carries ::phase,
@@ -396,7 +398,7 @@
      (fn [state]
        (let [before (some-> journal deref)
              failing-trace (conj @trace (:name rule))
-             step #(property/with-trial-ops assume-op (fn [] ((::step rule) state)))
+             step #(property/with-trial-ops assume-op rejection? (fn [] ((::step rule) state)))
              outcome (host/try-catch-all
                        {:applied? true
                         ;; Always rebound, so a machine nested in a step never

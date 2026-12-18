@@ -157,7 +157,19 @@
         "the rejected rule's entry is dropped and the state kept")
     (testing "assume! outside a step still discards the trial"
       (let [p (for-all {:id "sm/discard"} [] (sm/run! (counter-machine 10)) (prop/assume! false))]
-        (is (= :discard (:outcome (trial p (scripted-draw [0])))))))))
+        (is (= :discard (:outcome (trial p (scripted-draw [0])))))))
+    (testing "the rejection is a control signal to code that wraps errors in a step"
+      (let [wrapped (sm/rule :wrapped
+                             (fn [n]
+                               (try (prop/assume! false) n
+                                    (catch #?(:cljs :default :default Throwable) e
+                                      (if (prop/control-signal? e)
+                                        (throw e)
+                                        (throw (ex-info "wrapped" {} e)))))))
+            p (for-all {:id "sm/reject-wrapped"} []
+                (sm/run! (-> (counter-machine 10) (update :rules conj wrapped)))
+                true)]
+        (is (= :pass (:outcome (trial p (scripted-draw [2 0 2 0])))))))))
 
 (deftest journals-attach-to-failures
   (let [p (for-all {:id "sm/journal"} []
