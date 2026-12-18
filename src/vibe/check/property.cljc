@@ -252,10 +252,11 @@
 (defn- trial-or-nil
   "The context of the trial running now, or nil."
   []
-  (or *trial*
-      #?(:cljs (if-let [als @async-local]
+  #?(:cljs (or *trial*
+               (if-let [als @async-local]
                  (when-let [{:keys [ctx live?]} (.getStore als)] (when @live? ctx))
-                 @async-trial))))
+                 @async-trial))
+     :default *trial*))
 
 (defn- current-trial [operation]
   (or (trial-or-nil)
