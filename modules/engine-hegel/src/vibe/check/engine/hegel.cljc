@@ -55,8 +55,20 @@
 (def compilers
   {:integer (fn [[_ lo hi] _] (g/integer lo hi))
    :boolean (fn [_ _] (g/boolean))
+   :double (fn [[_ {:keys [min max nan? infinity?]}] _]
+             (g/double (cond-> {:nan? (boolean nan?) :infinity? (boolean infinity?)}
+                         (some? min) (assoc :min min)
+                         (some? max) (assoc :max max))))
+   ;; Hegel's text never contains surrogates.
+   :string (fn [[_ opts] _] (g/string opts))
    :elements (fn [[_ values] _] (g/sampled-from values))
    :just (fn [[_ value] _] (g/just value))
+   :one-of (fn [[_ ds] walk] (g/one-of (mapv walk ds)))
+   :map-of (fn [[_ kd vd opts] walk] (g/map opts (walk kd) (walk vd)))
+   :recursive (fn [[_ leaf branch-fn opts] walk]
+                (g/recursive (merge gen/default-recursion opts)
+                             (walk leaf)
+                             (fn [subtree] (walk (branch-fn (gen/native :hegel subtree))))))
    :tuple (fn [[_ & ds] walk] (apply g/tuple (map walk ds)))
    :vector (fn [[_ d opts] walk] (g/vector opts (walk d)))
    :set (fn [[_ d opts] walk] (g/set opts (walk d)))

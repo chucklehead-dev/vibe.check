@@ -40,6 +40,8 @@ there.
 | `:events`, `:observations` | no | yes | not qualified | yes | no | no (hegel-java 0.11 has neither) |
 | `:native-replay` | no | with a deployment identity | not qualified | with a deployment identity | no | yes (hegel-java reproduce blobs) |
 | `:state-machine` | no (no mid-trial draws) | yes (Hegel native) | not qualified | yes (Hegel native) | no | yes (portable driver over draws) |
+| every generator description, `recursive` included | yes | yes | not qualified | yes | yes | yes |
+| `recursive` `:max-leaves` | approximate (bounded by size) | exact (Hegel native) | not qualified | exact (Hegel native) | approximate (bounded by size) | approximate (stops branching at the budget) |
 | `:async-trial` | no (no promises) | no | not qualified | yes (no `:native-replay` for awaited properties) | yes | no (no promises) |
 
 The core itself runs on Babashka, Jolt, JVM Clojure and nbb. It is written in

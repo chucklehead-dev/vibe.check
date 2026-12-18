@@ -70,8 +70,9 @@ that are not generator descriptions are usage errors.
 ### Generators
 
 A generator is a structural description such as `[:integer 0 10]`. The v0.1
-set is `integer`, `boolean`, `elements`, `just`, `tuple`, `vector`, `set`,
-`hash-map` (fixed keys), `fmap`, `bind`, `such-that`, and `native`. Each engine
+set is `integer`, `boolean`, `double`, `string`, `elements`, `just`, `one-of`
+(and `optional`, built on it), `tuple`, `vector`, `set`, `hash-map` (fixed
+keys), `map-of`, `recursive`, `fmap`, `bind`, `such-that`, and `native`. Each engine
 compiles descriptions itself and may refuse one it cannot implement faithfully;
 `native` wraps an engine-specific generator that only that engine compiles;
 adapters build their `:native` compiler with `gen/native-compiler`, which
@@ -86,6 +87,16 @@ generating, so they are validated then. Every validation failure is an
 `:error` result at `:phase :compile` naming the description and a `:reason`
 (with `:during :generation` for the late ones). If an engine's compiler still
 throws, the run is `:error` at `:compile` with `:reason :compiler-exception`.
+
+`double` values are finite unless the description allows NaN (only with no
+bounds) or infinity (only on a side without a bound). `string` sizes count
+code points, and no engine generates a surrogate code point. `recursive`
+passes its branch function a description standing for a subtree; engines
+compile the branch with their own subtree generator in that place, so the
+function runs at compile time, not per value. Every engine keeps values within
+`:max-depth` nested branches. `:max-leaves` is exact on the Hegel engine;
+test.check bounds trees by its size and hegel-clj stops branching once the
+budget is spent, so their trees can have a few more leaves.
 
 The common guarantee is domain validity and property semantics. Generated
 values, frequencies, size schedules, shrink paths and exact minima are not

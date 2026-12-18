@@ -23,20 +23,62 @@
   #?(:cljs #{:assume :shrinking :portable-replay :async-trial}
      :default #{:assume :shrinking :portable-replay}))
 
+(defn- sized-vector [g {:keys [min-size max-size]}]
+  (cond
+    (and min-size max-size) (tg/vector g min-size max-size)
+    min-size (tg/fmap (fn [[a b]] (into a b))
+                      (tg/tuple (tg/vector g min-size) (tg/vector g)))
+    max-size (tg/vector g 0 max-size)
+    :else (tg/vector g)))
+
+(defn- string-gen [opts]
+  (let [[n nth-codepoint] (gen/codepoint-range opts)]
+    (tg/fmap gen/codepoints->string
+             (sized-vector (tg/fmap nth-codepoint (tg/choose 0 (dec n)))
+                           (select-keys opts [:min-size :max-size])))))
+
+(defn- recursive-gen
+  "Like test.check's recursive-gen, but every value nests at most `max-depth`
+  branches: a height up to max-depth (and up to log2 of the size) is chosen,
+  and each level gets size^(1/height), so a tree has about `size` leaves."
+  [leaf branch {:keys [max-depth]}]
+  (tg/sized
+   (fn [size]
+     (let [cap (min max-depth (inc (long (/ (Math/log (max size 1)) (Math/log 2)))))]
+       (tg/bind (tg/choose 0 cap)
+                (fn [height]
+                  (let [child-size (if (pos? height)
+                                     (max 1 (long (Math/pow size (/ 1.0 height))))
+                                     size)]
+                    (loop [g (tg/resize size leaf) level 0]
+                      (if (= level height)
+                        g
+                        (recur (tg/resize child-size
+                                          (tg/frequency [[1 (tg/resize size leaf)] [3 (branch g)]]))
+                               (inc level)))))))))))
+
 (def compilers
   {:integer (fn [[_ lo hi] _] (tg/large-integer* {:min lo :max hi}))
    :boolean (fn [_ _] tg/boolean)
+   :double (fn [[_ {:keys [min max nan? infinity?]}] _]
+             (tg/double* (cond-> {:NaN? (boolean nan?) :infinite? (boolean infinity?)}
+                           (some? min) (assoc :min min)
+                           (some? max) (assoc :max max))))
+   :string (fn [[_ opts] _] (string-gen opts))
    :elements (fn [[_ values] _] (tg/elements values))
    :just (fn [[_ value] _] (tg/return value))
+   :one-of (fn [[_ ds] walk] (tg/one-of (mapv walk ds)))
    :tuple (fn [[_ & ds] walk] (apply tg/tuple (map walk ds)))
-   :vector (fn [[_ d {:keys [min-size max-size]}] walk]
-             (let [g (walk d)]
-               (cond
-                 (and min-size max-size) (tg/vector g min-size max-size)
-                 min-size (tg/fmap (fn [[a b]] (into a b))
-                                   (tg/tuple (tg/vector g min-size) (tg/vector g)))
-                 max-size (tg/vector g 0 max-size)
-                 :else (tg/vector g))))
+   :vector (fn [[_ d opts] walk] (sized-vector (walk d) opts))
+   :map-of (fn [[_ kd vd {:keys [min-size max-size]}] walk]
+             (tg/map (walk kd) (walk vd)
+                     (cond-> {}
+                       min-size (assoc :min-elements min-size)
+                       max-size (assoc :max-elements max-size))))
+   :recursive (fn [[_ leaf branch-fn opts] walk]
+                (recursive-gen (walk leaf)
+                               (fn [subtree] (walk (branch-fn (gen/native :test-check subtree))))
+                               (merge gen/default-recursion opts)))
    :set (fn [[_ d {:keys [min-size max-size]}] walk]
           (tg/set (walk d) (cond-> {}
                              min-size (assoc :min-elements min-size)

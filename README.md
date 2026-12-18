@@ -68,6 +68,12 @@ conformance suite) depends on nothing. Each backend is a module under `modules/`
 | Hegel | [`modules/engine-hegel`](modules/engine-hegel) | [jolt-hegel](https://github.com/chucklehead-dev/jolt-hegel) |
 | hegel-clj | [`modules/engine-hegel-clj`](modules/engine-hegel-clj) | [hegel-clj](https://github.com/aphyr/hegel-clj) (JVM, Java 22+) |
 
+Integrations are modules too, and depend on no engine:
+
+| Integration | Module | Depends on |
+| --- | --- | --- |
+| Malli schemas as generators (`vibe.check.malli`) | [`modules/malli`](modules/malli) | `metosin/malli` |
+
 See [backends](docs/BACKENDS.md) for the capability matrix by engine and host.
 
 ## Status
@@ -76,7 +82,8 @@ v0.1 in progress: generators, properties, results, portable and native replay,
 `clojure.test` integration (`check!`, `defspec`), trace and history checks,
 state machines, run reporting, and a conformance suite that every engine adapter runs. Runs on
 Babashka, Jolt, JVM Clojure and nbb (ClojureScript on Node, with the test.check and jolt-hegel
-engines; there, `check-async` runs properties whose bodies return promises). Malli generators come next. See
+engines; there, `check-async` runs properties whose bodies return promises), and
+[`modules/malli`](modules/malli) turns Malli schemas into generators for every engine. See
 [the contract](docs/CONTRACT.md) and
 [how vibe.check relates to jolt-hegel](docs/ROADMAP.md).
 

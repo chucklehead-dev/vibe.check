@@ -24,7 +24,7 @@ jobs:
       - uses: DeLaGuardo/setup-clojure@13.7.0
         with:
           clj-kondo: latest
-      - run: clj-kondo --fail-level warning --lint src test modules/engine-test-check/src modules/engine-test-check/test modules/engine-hegel/src modules/engine-hegel/test modules/engine-hegel-clj/src modules/engine-hegel-clj/test
+      - run: clj-kondo --fail-level warning --lint src test modules/engine-test-check/src modules/engine-test-check/test modules/engine-hegel/src modules/engine-hegel/test modules/engine-hegel-clj/src modules/engine-hegel-clj/test modules/malli/src modules/malli/test
 
   core:
     name: core / ${{ matrix.host }}
@@ -207,6 +207,79 @@ jobs:
       - name: Test (JVM)
         run: clojure -M:test
 
+  malli:
+    name: Malli / ${{ matrix.engine }} / ${{ matrix.host }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [babashka, jolt, jvm]
+        engine: [test.check, Hegel]
+        include:
+          - host: jvm
+            engine: hegel-clj
+    defaults:
+      run:
+        working-directory: modules/malli
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Babashka 1.13.230
+        if: matrix.host == 'babashka'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/bb.tgz" \
+            https://github.com/babashka/babashka/releases/download/v1.13.230/babashka-1.13.230-linux-amd64.tar.gz
+          echo "590a131ec3456c2313ebcb5ae2ee6836ca1f01f481da08320cd8c8f46d3644f9  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bb" && tar -xzf "$RUNNER_TEMP/bb.tgz" -C "$RUNNER_TEMP/bb"
+          echo "$RUNNER_TEMP/bb" >> "$GITHUB_PATH"
+      - name: Install Jolt 0.8.35
+        if: matrix.host == 'jolt'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/jolt.tgz" \
+            https://github.com/jolt-lang/jolt/releases/download/v0.8.35/jolt-v0.8.35-x86_64-linux.tar.gz
+          echo "774b9df94720c9949cd8c3a4587c620b8d18098df4c29ff9a61dbb41f49e620f  $RUNNER_TEMP/jolt.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/jolt" && tar -xzf "$RUNNER_TEMP/jolt.tgz" -C "$RUNNER_TEMP/jolt" --strip-components=1
+          echo "$RUNNER_TEMP/jolt" >> "$GITHUB_PATH"
+      # Java 25 for hegel-clj and for libhegel through Babashka's FFI library.
+      - uses: actions/setup-java@v4
+        if: matrix.host == 'jvm'
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: DeLaGuardo/setup-clojure@13.7.0
+        if: matrix.host == 'jvm'
+        with:
+          cli: 1.12.4.1618
+      - name: Test (Babashka, test.check)
+        if: matrix.host == 'babashka' && matrix.engine == 'test.check'
+        run: bb test
+      - name: Test (Jolt, test.check)
+        if: matrix.host == 'jolt' && matrix.engine == 'test.check'
+        run: jolt -M:test
+      - name: Test (JVM, test.check)
+        if: matrix.host == 'jvm' && matrix.engine == 'test.check'
+        run: clojure -M:test
+      - name: Install libhegel and test (Babashka, Hegel)
+        if: matrix.host == 'babashka' && matrix.engine == 'Hegel'
+        run: bb setup-native && bb test-hegel
+      - name: Install libhegel and test (Jolt, Hegel)
+        if: matrix.host == 'jolt' && matrix.engine == 'Hegel'
+        run: jolt -M:setup-native && jolt -M:hegel
+      - name: Install libhegel and test (JVM, Hegel)
+        if: matrix.host == 'jvm' && matrix.engine == 'Hegel'
+        run: |
+          clojure -J--enable-native-access=ALL-UNNAMED -M:jvm:setup-native
+          clojure -J--enable-native-access=ALL-UNNAMED -M:jvm:hegel
+      - name: Test (JVM, hegel-clj)
+        if: matrix.engine == 'hegel-clj'
+        run: clojure -M:hegel-clj
+
   nbb:
     name: ${{ matrix.suite }} / nbb
     runs-on: ubuntu-24.04
@@ -221,6 +294,8 @@ jobs:
             directory: modules/engine-hegel/test/nbb
           - suite: test.check engine
             directory: modules/engine-test-check/test/nbb
+          - suite: Malli
+            directory: modules/malli/test/nbb
     defaults:
       run:
         working-directory: ${{ matrix.directory }}
@@ -231,7 +306,7 @@ jobs:
       # nbb loads source from a checkout, so fetch jolt-hegel at the commit that
       # the Hegel module's deps.edn pins.
       - name: Check out jolt-hegel at the pinned commit
-        if: matrix.suite == 'Hegel engine'
+        if: matrix.suite == 'Hegel engine' || matrix.suite == 'Malli'
         working-directory: .
         run: |
           set -euo pipefail
@@ -247,7 +322,7 @@ jobs:
       # checkout of the pinned commit between runs (fetch_test_check.mjs
       # verifies the commit and refetches on a mismatch).
       - name: Cache test.check source
-        if: matrix.suite == 'test.check engine'
+        if: matrix.suite == 'test.check engine' || matrix.suite == 'Malli'
         uses: actions/cache@v4
         with:
           path: modules/engine-test-check/test/nbb/.test.check
