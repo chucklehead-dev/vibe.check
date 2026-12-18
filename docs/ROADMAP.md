@@ -20,6 +20,7 @@ the FFI hosts. The testing semantics built on top of it belong in vibe.check.
 | `hegel.report` | `vibe.check.report` | has its own version |
 | `hegel.check.results` | `vibe.check.result` | has its own version |
 | `hegel.clojure-test`, `hegel.check.clojure-test` | `vibe.check.clojure-test` (`check!`, `defspec`) | has its own version |
+| `hegel.stateful`, `hegel.stateful.journal`, `hegel.stateful.history` (sequential machines) | `vibe.check.stateful`, same `:hegel/stateful-history` format | has its own version |
 | `hegel.check.generators`, `hegel.check.properties` | the optional test.check compatibility façade | not started |
 | `hegel.host`, `hegel.validation` and similar portable helpers | vibe.check's host seam, where testing code needs them | `vibe.check.host`, `vibe.check.internal.validation` |
 
@@ -36,6 +37,7 @@ The order of a move:
 Where vibe.check has its own version, the error keys are vibe.check's own:
 `:vibe.check/origin` instead of `:hegel/origin`, `:vibe.check.trace/*` and
 `:vibe.check.history/*` instead of `:hegel.trace/*` and `:hegel.history/*`,
+`:vibe.check.stateful/*` instead of `:hegel.stateful/*`,
 and `:vibe.check/usage-error?` and `:vibe.check/inconclusive?` instead of the
 `:hegel/` markers. Rule and search semantics are unchanged.
 

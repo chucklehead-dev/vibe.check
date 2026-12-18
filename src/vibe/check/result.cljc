@@ -48,6 +48,8 @@
     :target             target! a numeric score for guided search
     :events             event! a categorical label
     :observations       observe! a numeric value
+    :state-machine      vibe.check.stateful/run! (rules, invariants and
+                        command journals; the engine chooses the rules)
   Assumptions:
     :assume             assume! inside the property body
   Run and replay:
@@ -56,12 +58,12 @@
     :shrinking          minimise a failing example
     :native-replay      reproduce a failure from an engine-specific reference
     :portable-replay    re-run a concrete example (always engine-independent)"
-  #{:draw-during-trial :target :events :observations :assume
+  #{:draw-during-trial :target :events :observations :assume :state-machine
     :async-trial :shrinking :native-replay :portable-replay})
 
 (def trial-capabilities
   "Capabilities that a property body can exercise through the trial context."
-  #{:draw-during-trial :target :events :observations :assume})
+  #{:draw-during-trial :target :events :observations :assume :state-machine})
 
 (defn capability?
   "True for a core capability (unqualified, listed in `capabilities`) or an

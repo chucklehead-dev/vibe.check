@@ -17,6 +17,7 @@ their engine, never the other way round.
 | Replay identity | `vibe.check.identity` (SHA-256 in `vibe.check.digest`) |
 | test.check engine | `vibe.check.engine.test-check`, in `modules/engine-test-check` |
 | Hegel engine | `vibe.check.engine.hegel`, in `modules/engine-hegel` (depends on jolt-hegel) |
+| State machines and command journals | `vibe.check.stateful` |
 | Conformance corpus and suite | `vibe.check.conformance.{corpus,suite}` |
 
 The core's tests (`bb test`, `jolt -M:test`, `clojure -M:test`) cover every
@@ -102,6 +103,7 @@ trial, and each needs a capability:
 | `target!` | `:target` | yes | no |
 | `event!` | `:events` | yes | no |
 | `observe!` | `:observations` | yes | no |
+| `vibe.check.stateful/run!`, `history!` | `:state-machine` | yes (native) | no |
 
 Run and replay capabilities are `:shrinking` (both), `:portable-replay` (both;
 it needs no engine), `:native-replay` (Hegel only) and `:async-trial`
@@ -404,6 +406,69 @@ adapter maps identity onto bundle provenance (`:property-id` from `:origin`,
 `:generator-revision` from `:fingerprint`, `:model-revision` from `:revision`),
 so Hegel's own provenance check is a second guard.
 
+## State machines
+
+`vibe.check.stateful` runs a state machine inside a property body. A machine
+is a map of an `:initial-state`, `:rules` made by `rule`, optional
+`:invariants` made by `invariant`, and an optional `:max-steps` (default 50
+applied rules per trial). It is ported from jolt-hegel's `hegel.stateful`,
+`hegel.stateful.journal` and `hegel.stateful.history`, with vibe.check's error
+keys; value pools and concurrent machines are not ported.
+
+```clojure
+(require '[vibe.check.stateful :as sm])
+
+(prop/for-all {:id "counter/model"} [start (gen/integer 0 3)]
+  (sm/run! {:initial-state start
+            :rules [(sm/rule :inc inc)
+                    (sm/rule :dec {:precondition pos?} dec)]
+            :invariants [(sm/invariant :non-negative #(<= 0 %))]})
+  true)
+```
+
+`run!` and `history!` need `:state-machine`, which `for-all` infers. The
+engine decides only which rule runs next and how many steps a trial takes,
+and shrinks failing sequences. Everything else is the core's, so it is the
+same on every engine:
+
+- A step returns the next state and may use any trial operation the engine
+  offers, such as `draw!` for its arguments (which then also needs
+  `:draw-during-trial`). Preconditions may be called for rules that are not
+  chosen, so they must have no effects.
+- `assume!` inside a step rejects that rule only: the state is kept and the
+  machine goes on. Elsewhere it discards the trial as usual. A rejected rule
+  never discards the trial.
+- Invariants are checked on the initial state and after every applied rule.
+- A failing step, precondition, invariant or final check fails the trial with
+  a `:thrown` cause whose data has `:vibe.check/origin`
+  (`"vibe.check.stateful/invariant:<name>"`, `".../rule:<name>"`, or an origin
+  thrown from inside the step), `::sm/phase`, `::sm/name` and `::sm/trace`,
+  the applied rule names ending with the failing one. `sm/failure-trace`
+  reads it from a run result.
+- With `{:journal true}` (or journal options `:max-entries`, `:max-bytes`,
+  `:redact`), entries that rules record with `sm/entry!` are kept, bounded and
+  checked to be portable data, and attached to a failure under `::sm/journal`
+  (`sm/failure-journal`). A rejected rule's entries are dropped.
+- `history!` returns the journal as a command history in jolt-hegel's
+  `:hegel/stateful-history` format, schema version 1, unchanged. As with
+  [operation events](EVENT_CONTRACT.md), the format id names a wire contract,
+  not a library. Every applied rule must record exactly one entry. `covers?`,
+  `covers-by?` and `match-scenario` match ordered scenarios against it.
+- Invalid machines, options and histories are usage errors: the run ends as
+  `:error`.
+
+An engine offers `:state-machine` with a trial operation that receives the
+driver map from `sm/driver-machine`. Each rule there comes with an
+`:enabled?` function and an `:attempt` function that reports whether the rule
+applied, and each invariant with a `:check`. The Hegel engine hands them to
+libhegel's native state machine, which uses swarm testing and shrinks whole
+steps away. An engine that draws during trials but has no native machine can
+offer the capability through `sm/run-with-draw`, which draws the step count
+and each choice. hegel-clj does this. Shrinking then shortens the sequence
+from the end and moves choices toward the first enabled rule; it cannot delete
+a step from the middle. The driver's draws are the engine's, not the body's,
+so they never show up as undeclared `:draw-during-trial` use.
+
 ## Engine contract
 
 Engines are plain maps, not protocols, so they can be built on any host. An
@@ -486,7 +551,7 @@ attempt budget (`:max-discard-ratio`) in `modules/engine-test-check`, and Hegel'
 
 ## Deliberately out of scope
 
-The portable engine, stateful portability, Malli and Writ adapters, the
+The portable engine, value pools and concurrent state machines, Malli and Writ adapters, the
 test.check compatibility façade, test.check native (seed) replay and test.check
 support for events and observations are deferred until the two engines have
 settled this contract. Per-engine options such as seed and size have no shared

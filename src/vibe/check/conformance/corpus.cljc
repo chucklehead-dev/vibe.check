@@ -15,6 +15,7 @@
   (:require [vibe.check.gen :as gen]
             [vibe.check.history :as history]
             [vibe.check.property :as p :refer [for-all]]
+            [vibe.check.stateful :as sm]
             [vibe.check.trace :as trace]))
 
 (def invocations
@@ -77,6 +78,34 @@
     :write {:state input}
     :read (when (= state value) {:state state})
     :inc {:state (inc state)}))
+
+;; Helpers for the state machine entries.
+
+(defn counter-machine
+  "A counter from `start` with inc and a guarded dec, which journal each step.
+  With a `limit`, the invariant fails once the counter reaches it."
+  [start limit]
+  {:initial-state start
+   :max-steps 20
+   :rules [(sm/rule :inc (fn [n] (sm/entry! {:model-before n :model-after (inc n)}) (inc n)))
+           (sm/rule :dec {:precondition pos?}
+                    (fn [n] (sm/entry! {:model-before n :model-after (dec n)}) (dec n)))]
+   :invariants [(sm/invariant :in-range #(and (<= 0 %) (or (nil? limit) (< % limit))))]})
+
+(defn consistent-history?
+  "Each event moves the counter by one in its rule's direction, from where the
+  previous event left it."
+  [start {:keys [events]}]
+  (loop [n start [{:keys [rule model-before model-after]} & more :as events] events]
+    (or (empty? events)
+        (and (= n model-before)
+             (= model-after (if (= "inc" rule) (inc n) (dec n)))
+             (recur model-after more)))))
+
+(defn reaches-limit?
+  "True when the applied rules in `trace` take the counter from start to limit."
+  [start limit trace]
+  (= limit (+ start (count (filter #{:inc} trace)) (- (count (filter #{:dec} trace))))))
 
 (def entries
   [;; -- Domain validity and correlated inputs ---------------------------------
@@ -349,7 +378,57 @@
                                 {:max-search-steps 0}))
     :expect {:status :error :discards :none}
     :error-phase :run
-    :error-reason :inconclusive}])
+    :error-reason :inconclusive}
+
+   ;; -- State machines -----------------------------------------------------------
+   ;; vibe.check.stateful/run! needs :state-machine; the engine chooses rules
+   ;; and shrinks, the core owns invariants, rejections and journals.
+   {:id :state-machine-history
+    :property (for-all {:id (id "state-machine-history")} [start (gen/integer 0 3)]
+                (consistent-history? start (sm/history! (counter-machine start nil))))
+    :expect {:capabilities #{:state-machine}
+             :with {:status :pass :discards :none}
+             :without :preflight-refusal}}
+
+   {:id :state-machine-invariant
+    :property (for-all {:id (id "state-machine-invariant")} [start (gen/integer 0 1)]
+                (sm/run! {:journal true} (counter-machine start 4))
+                true)
+    :expect {:capabilities #{:state-machine}
+             :with {:status :fail :discards :none :failure-kind :thrown}
+             :without :preflight-refusal}}
+
+   {:id :state-machine-rule-error
+    ;; A step that draws its argument; pushing a 7 breaks the system.
+    :property (for-all {:id (id "state-machine-rule-error")} [cap (gen/integer 5 10)]
+                (sm/run! {:initial-state []
+                          :rules [(sm/rule :push (fn [xs]
+                                                   (let [x (p/draw! (gen/integer 0 9) "x")]
+                                                     (when (= 7 x) (throw (ex-info "seven" {:x x})))
+                                                     (conj xs x))))
+                                  (sm/rule :clear {:precondition #(>= (count %) cap)} (constantly []))]})
+                true)
+    :expect {:capabilities #{:state-machine :draw-during-trial}
+             :with {:status :fail :discards :none :failure-kind :thrown}
+             :without :preflight-refusal}}
+
+   {:id :state-machine-rejection
+    ;; assume! inside a step rejects that rule only, never the trial.
+    :property (for-all {:id (id "state-machine-rejection")} [start (gen/integer 0 3)]
+                (let [final (sm/run! {:initial-state start
+                                      :rules [(sm/rule :inc inc)
+                                              (sm/rule :odd-only (fn [n] (p/assume! (odd? n)) (dec n)))]})]
+                  (<= 0 final)))
+    :expect {:capabilities #{:state-machine}
+             :with {:status :pass :discards :none}
+             :without :preflight-refusal}}
+
+   {:id :state-machine-usage-error
+    :property (for-all {:id (id "state-machine-usage-error")} [n (gen/integer 0 3)]
+                (sm/run! {:initial-state n :rules []}))
+    :expect {:capabilities #{:state-machine}
+             :with {:status :error :discards :none}
+             :without :preflight-refusal}}])
 
 (defn missing-capabilities
   "Capabilities the entry depends on that the engine lacks."

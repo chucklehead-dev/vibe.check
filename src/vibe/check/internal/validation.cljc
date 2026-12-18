@@ -27,3 +27,12 @@
      (usage-error! type (str label " received unknown options")
                    (assoc data :unknown-keys (vec unknown))))
    opts))
+
+(defn require-integer-range!
+  [type option value minimum maximum]
+  (when-not (and (integer? value) (<= minimum value maximum))
+    (usage-error! type
+                  (str (name option) " must be an integer from " minimum
+                       " through " maximum)
+                  {option value :minimum minimum :maximum maximum}))
+  value)
