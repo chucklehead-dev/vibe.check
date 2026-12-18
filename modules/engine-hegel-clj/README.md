@@ -58,6 +58,7 @@ bundled platforms are expected to work but have not been run here.
 | --- | --- |
 | `:assume` | `hegel-clj.core/assume!` |
 | `:draw-during-trial` | `hegel-clj.core/draw!` |
+| `:state-machine` | `vibe.check.stateful/run-with-draw`, drawing steps and rule choices through `hegel-clj.core/draw!` (hegel-clj has no native state machine) |
 | `:target` | `hegel-clj.core/target!` |
 | `:shrinking` | Hegel's native shrinking |
 | `:portable-replay` | vibe.check's engine-independent example evaluator |
