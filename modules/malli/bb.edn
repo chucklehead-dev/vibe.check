@@ -1,0 +1,16 @@
+{:paths ["src"]
+ ;; Babashka bundles test.check.
+ :deps {io.github.chucklehead-dev/vibe.check {:local/root "../.."}
+        metosin/malli {:mvn/version "0.20.4"}}
+ :tasks
+ {test {:extra-paths ["test"]
+        :extra-deps {io.github.chucklehead-dev/vibe.check.engine-test-check
+                     {:local/root "../engine-test-check"}}
+        :task (exec 'vibe.check.malli.test-runner/-main)}
+  setup-native {:extra-deps {io.github.chucklehead-dev/vibe.check.engine-hegel
+                             {:local/root "../engine-hegel"}}
+                :task ((requiring-resolve 'hegel.install/-main) "setup")}
+  test-hegel {:extra-paths ["test"]
+              :extra-deps {io.github.chucklehead-dev/vibe.check.engine-hegel
+                           {:local/root "../engine-hegel"}}
+              :task ((requiring-resolve 'vibe.check.malli.test-runner/-main) "hegel")}}}

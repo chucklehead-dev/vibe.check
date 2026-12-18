@@ -1,0 +1,33 @@
+{:paths ["src"]
+ ;; The Malli module depends on vibe.check and on Malli. Its generators are
+ ;; ordinary vibe.check descriptions, so it depends on no engine.
+ :deps {io.github.chucklehead-dev/vibe.check {:local/root "../.."}
+        metosin/malli {:mvn/version "0.20.4"}}
+
+ :aliases
+ {;; test.check is pinned because Malli 0.20.4 asks for test.check 1.1.3,
+  ;; which Jolt 0.8.x cannot resolve.
+  :test {:extra-paths ["test"]
+         :extra-deps {io.github.chucklehead-dev/vibe.check.engine-test-check
+                      {:local/root "../engine-test-check"}
+                      org.clojure/test.check {:mvn/version "1.1.1"}}
+         :main-opts ["-m" "vibe.check.malli.test-runner" "test-check"]}
+  ;; The suite on the Hegel engine. Install libhegel first with :setup-native.
+  :hegel {:extra-paths ["test"]
+          :extra-deps {io.github.chucklehead-dev/vibe.check.engine-hegel
+                       {:local/root "../engine-hegel"}
+                       org.clojure/test.check {:mvn/version "1.1.1"}}
+          :main-opts ["-m" "vibe.check.malli.test-runner" "hegel"]}
+  ;; JVM Clojure loads libhegel through Babashka's FFI library.
+  :jvm {:extra-deps {org.babashka/ffi {:mvn/version "0.1.3"}}}
+  :setup-native {:extra-deps {io.github.chucklehead-dev/vibe.check.engine-hegel
+                              {:local/root "../engine-hegel"}
+                              org.clojure/test.check {:mvn/version "1.1.1"}}
+                 :main-opts ["-m" "hegel.install" "setup"]}
+  ;; The suite on the hegel-clj engine: JVM only, Java 22 or later.
+  :hegel-clj {:extra-paths ["test"]
+              :extra-deps {io.github.chucklehead-dev/vibe.check.engine-hegel-clj
+                           {:local/root "../engine-hegel-clj"}
+                           org.clojure/test.check {:mvn/version "1.1.1"}}
+              :jvm-opts ["--enable-native-access=ALL-UNNAMED"]
+              :main-opts ["-m" "vibe.check.malli.test-runner" "hegel-clj"]}}}
