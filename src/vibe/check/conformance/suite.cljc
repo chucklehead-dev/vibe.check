@@ -17,13 +17,16 @@
   Only semantic outcomes are compared: status, failure kind, discard behaviour
   and class, and capability refusals. Seeds, counts, budgets and exact minima
   are engine-specific."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :as ct :refer [deftest is testing]]
+            [vibe.check.clojure-test :as vct]
             [vibe.check.conformance.corpus :as corpus]
             [vibe.check.engine :as engine]
             [vibe.check.evidence :as evidence]
             [vibe.check.gen :as gen]
             [vibe.check.host :as host]
             [vibe.check.property :as p :refer [for-all]]
+            [vibe.check.report :as report]
             [vibe.check.result :as r]))
 
 (def default-run-opts {:trials 100 :seed 7})
@@ -51,6 +54,10 @@
         (is (= (corpus/expectation entry eng) (r/semantic-outcome result)))
         (is (= (:id eng) (get-in result [:engine :id])))
         (is (= (:trials (run-opts config)) (get-in result [:counts :requested])))
+        (when-let [phase (:error-phase entry)]
+          (is (= phase (get-in result [:error :phase]))))
+        (when-let [reason (:error-reason entry)]
+          (is (= reason (get-in result [:error :data :reason]))))
         (when (corpus/never-invoked? entry eng)
           (is (nil? (get @corpus/invocations (:id entry)))
               "a preflight refusal never runs the property body"))))))
@@ -273,6 +280,113 @@
       (is (= {:status :unsupported :capabilities #{:draw-during-trial}}
              (evidence/replay-portable prop (evidence/portable-example result)))))))
 
+;; ---------------------------------------------------------------------------
+;; clojure.test integration and reporting
+
+(defn- published
+  "The clojure.test events `f` reports, captured instead of counted."
+  [f]
+  (let [events (atom [])]
+    (binding [ct/report #(swap! events conj %)]
+      (f))
+    @events))
+
+(defn- with-engine [config eng] (assoc (run-opts config) :engine eng))
+
+(defn clojure-test-assertions-decide-trials [config]
+  (doseq [eng (:engines config)]
+    (testing (str (:id eng))
+      (testing "a failing assertion fails the trial and shrinks; only the minimal trial is reported"
+        (let [prop (for-all {:id "clojure-test/assertion"} [x (gen/integer 0 100)]
+                     (is (< x 50)))
+              result (atom nil)
+              during (published #(reset! result (vct/run (with-engine config eng) prop)))
+              {:keys [minimal]} (:failure @result)
+              events (published #(vct/report! @result))]
+          (is (= [] during) "no trial reports to clojure.test while the engine runs")
+          (is (= [] (r/explain-run @result)))
+          (is (= :fail (:status @result)))
+          (is (= :thrown (get-in minimal [:cause :kind])))
+          (is (<= 50 (get-in minimal [:bindings :x]) 100))
+          (is (str/starts-with? (get-in minimal [:cause :data :vibe.check/origin])
+                                "vibe.check.clojure-test/"))
+          (is (= [:fail] (mapv :type events)))
+          (is (= '(< x 50) (:expected (first events))))
+          (is (str/includes? (:message (first events)) "clojure-test/assertion"))))
+      (testing "passing assertions report one pass"
+        (let [prop (for-all {:id "clojure-test/assertion-passes"} [x (gen/integer 0 100)]
+                     (is (<= 0 x 100))
+                     nil)
+              result (atom nil)
+              during (published #(reset! result (vct/run (with-engine config eng) prop)))]
+          (is (= [] during))
+          (is (= :pass (:status @result)) "assertions decide; the nil return is ignored")
+          (is (= [:pass] (mapv :type (published #(vct/report! @result)))))))
+      (testing "without assertions the return value decides"
+        (let [result (vct/run (with-engine config eng)
+                              (for-all {:id "clojure-test/falsy"} [x (gen/integer 0 100)] (< x 50)))]
+          (is (= :falsified (get-in result [:failure :minimal :cause :kind])))
+          (is (= [:fail] (mapv :type (published #(vct/report! result))))))))))
+
+(defn- never-supported []
+  (p/property {:id "clojure-test/never-supported" :bindings []
+               :requires #{:vibe.check.conformance/never}}
+              (fn [_] true)))
+
+(defn each-status-reports-to-clojure-test [config]
+  (doseq [eng (:engines config)
+          [label prop expected] [["pass" (:property (entry :scalar-domain)) [:pass]]
+                                 ["fail" (:property (entry :falsified-threshold)) [:fail]]
+                                 ["exhausted" (:property (entry :total-discard)) [:fail]]
+                                 ["error" (:property (entry :trace-usage-error)) [:error]]
+                                 ["unsupported" (never-supported) [:fail]]]]
+    (testing (str label " on " (:id eng))
+      (let [result (vct/run (with-engine config eng) prop)]
+        (is (= (keyword label) (:status result)))
+        (is (= expected (mapv :type (published #(vct/report! result)))))
+        (is (= (first expected) (report/outcome result)))
+        (is (str/starts-with? (report/explain result) (str/upper-case label))))))
+  (testing "an unsupported run can be skipped instead"
+    (doseq [eng (:engines config)]
+      (let [result (vct/run (with-engine config eng) (never-supported))]
+        (is (= :skip (report/outcome result {:on-unsupported :skip})))
+        (let [out (atom nil)
+              events (published
+                      #(reset! out (with-out-str
+                                     (binding [ct/*test-out* *out*]
+                                       (vct/report! {:on-unsupported :skip} result)))))]
+          (is (= [] events) "a skipped run makes no assertion")
+          (is (str/starts-with? @out "SKIP UNSUPPORTED")))))))
+
+(defn defspec-options-reach-the-engine [config]
+  (doseq [eng (:engines config)]
+    (testing (str (:id eng))
+      (let [prop (:property (entry :scalar-domain))
+            defaults (assoc (run-opts config) :engine eng)]
+        (is (= 25 (get-in (vct/run-spec (assoc defaults :trials 25) prop nil)
+                          [:counts :requested])))
+        (is (= 7 (get-in (vct/run-spec (assoc defaults :trials 25) prop 7)
+                         [:counts :requested]))
+            "a number given when calling the spec overrides the trials")
+        (is (= :pass (:status (vct/run-spec defaults prop {:trials 10}))))))))
+
+(defn counting-runner-counts-outcomes [config]
+  (doseq [eng (:engines config)]
+    (testing (str (:id eng))
+      (let [events (atom [])
+            runner (report/counting-runner {:reporter #(swap! events conj %)})
+            go (fn [prop] #(engine/check eng prop (run-opts config)))]
+        (report/run! runner "pass" (go (:property (entry :scalar-domain))))
+        (report/run! runner "fail" (go (:property (entry :falsified-threshold))))
+        (report/run! runner "error" (go (:property (entry :history-inconclusive))))
+        (report/run! runner "unsupported" (go (never-supported)))
+        (report/run! runner "threw" #(throw (ex-info "setup failed" {})))
+        (is (= {:runs 5 :pass 1 :fail 2 :error 2 :skip 0} (report/counts runner)))
+        (is (= 4 (report/failure-count runner)))
+        (is (not (report/passed? runner)))
+        (is (= [:pass :fail :error :fail :error] (mapv :outcome @events)))
+        (is (some? (:exception (last @events))))))))
+
 (def checks
   "Every check in the suite, in order."
   [#'corpus-runs-conform-and-match-semantic-expectations
@@ -289,7 +403,11 @@
    #'examples-found-by-any-engine-falsify-the-property
    #'native-replay-reproduces-and-checks-identity
    #'engines-without-native-replay-say-so
-   #'portable-replay-of-a-draw-is-unsupported])
+   #'portable-replay-of-a-draw-is-unsupported
+   #'clojure-test-assertions-decide-trials
+   #'each-status-reports-to-clojure-test
+   #'defspec-options-reach-the-engine
+   #'counting-runner-counts-outcomes])
 
 (defn run-checks
   "Run every check against `config` inside the caller's deftest."

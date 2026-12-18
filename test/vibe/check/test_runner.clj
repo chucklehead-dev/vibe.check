@@ -3,17 +3,25 @@
   qualified in their own modules under modules/."
   (:require [clojure.test :as t]
             [vibe.check.api-test]
+            [vibe.check.clojure-test-test]
             [vibe.check.digest-test]
+            [vibe.check.history-test]
             [vibe.check.infer-test]
             [vibe.check.replay-test]
-            [vibe.check.result-test]))
+            [vibe.check.report-test]
+            [vibe.check.result-test]
+            [vibe.check.trace-test]))
 
 (def namespaces
   '[vibe.check.digest-test
     vibe.check.result-test
     vibe.check.replay-test
     vibe.check.infer-test
-    vibe.check.api-test])
+    vibe.check.api-test
+    vibe.check.trace-test
+    vibe.check.history-test
+    vibe.check.report-test
+    vibe.check.clojure-test-test])
 
 (defn -main [& _]
   (let [{:keys [fail error]} (apply t/run-tests namespaces)]

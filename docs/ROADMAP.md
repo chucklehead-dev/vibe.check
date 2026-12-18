@@ -13,13 +13,15 @@ the FFI hosts. The testing semantics built on top of it belong in vibe.check.
 
 ## Pieces expected to move into vibe.check
 
-| jolt-hegel today | Intended home |
-| --- | --- |
-| `hegel.trace`, `hegel.history`, `hegel.event-contract` | engine-independent trace and history checks |
-| `hegel.report`, `hegel.check.results` | run reporting |
-| `hegel.clojure-test`, `hegel.check.clojure-test` | `clojure.test` integration (`check!`, `defspec`) |
-| `hegel.check.generators`, `hegel.check.properties` | the optional test.check compatibility façade |
-| `hegel.host`, `hegel.validation` and similar portable helpers | vibe.check's host seam, where testing code needs them |
+| jolt-hegel today | Intended home | Status in vibe.check |
+| --- | --- | --- |
+| `hegel.trace`, `hegel.history` | `vibe.check.trace`, `vibe.check.history` | has its own version |
+| `hegel.event-contract` | engine-independent operation-event profile | not started |
+| `hegel.report` | `vibe.check.report` | has its own version |
+| `hegel.check.results` | `vibe.check.result` | has its own version |
+| `hegel.clojure-test`, `hegel.check.clojure-test` | `vibe.check.clojure-test` (`check!`, `defspec`) | has its own version |
+| `hegel.check.generators`, `hegel.check.properties` | the optional test.check compatibility façade | not started |
+| `hegel.host`, `hegel.validation` and similar portable helpers | vibe.check's host seam, where testing code needs them | `vibe.check.host`, `vibe.check.internal.validation` |
 
 The order of a move:
 
@@ -30,6 +32,12 @@ The order of a move:
 3. Only then are jolt-hegel's copies deprecated, with a migration note. Callers
    match on keys such as `:hegel.trace/*` and `:hegel/origin`, so deprecation
    cannot silently change them. They are removed in a later jolt-hegel release.
+
+Where vibe.check has its own version, the error keys are vibe.check's own:
+`:vibe.check/origin` instead of `:hegel/origin`, `:vibe.check.trace/*` and
+`:vibe.check.history/*` instead of `:hegel.trace/*` and `:hegel.history/*`,
+and `:vibe.check/usage-error?` and `:vibe.check/inconclusive?` instead of the
+`:hegel/` markers. Rule and search semantics are unchanged.
 
 Nothing in jolt-hegel is deprecated yet. jolt-hegel keeps its `hegel.core`
 characterization suite. The Hegel engine module pins a jolt-hegel commit and

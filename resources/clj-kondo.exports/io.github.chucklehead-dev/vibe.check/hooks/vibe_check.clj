@@ -41,3 +41,17 @@
                (api/token-node 'Throwable)
                binding
                catch-forms))])}))
+
+(defn defspec
+  "Expose (defspec name options? prop) as a def of a function, as the real
+  macro defines one."
+  [{:keys [node]}]
+  (let [[_ name & args] (:children node)]
+    {:node
+     (api/list-node
+      [(api/token-node 'def)
+       name
+       (api/list-node
+        [(api/token-node 'fn)
+         (api/vector-node [(api/token-node '&) (api/token-node '_overrides)])
+         (api/list-node (list* (api/token-node 'do) args))])])}))
