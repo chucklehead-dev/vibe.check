@@ -21,10 +21,21 @@
 
 (def ^:private mask 0xffffffff)
 
-(defn- add32 [& xs] (bit-and (reduce + 0 xs) mask))
+;; JavaScript bit operations act on signed 32-bit integers, so on
+;; ClojureScript words are brought back to unsigned with >>> 0, and right
+;; shifts are unsigned. Elsewhere words live in 64-bit integers.
+(defn- u32 [x]
+  #?(:cljs (unsigned-bit-shift-right x 0)
+     :default (bit-and x mask)))
+
+(defn- shr [x n]
+  #?(:cljs (unsigned-bit-shift-right x n)
+     :default (bit-shift-right x n)))
+
+(defn- add32 [& xs] (u32 (reduce + 0 xs)))
 
 (defn- rotr [x n]
-  (bit-and (bit-or (bit-shift-right x n) (bit-shift-left x (- 32 n))) mask))
+  (u32 (bit-or (shr x n) (bit-shift-left x (- 32 n)))))
 
 (defn- not32 [x] (bit-xor x mask))
 
@@ -39,10 +50,10 @@
   [s]
   (loop [cs (seq s) out (transient [])]
     (if-let [c (first cs)]
-      (let [code (int c)]
+      (let [code #?(:cljs (.charCodeAt c 0) :default (int c))]
         (cond
           (<= 0xD800 code 0xDBFF)
-          (let [lo (some-> (second cs) int)]
+          (let [lo (some-> (second cs) #?(:cljs (.charCodeAt 0) :default int))]
             (if (and lo (<= 0xDC00 lo 0xDFFF))
               (recur (nnext cs) (conj! out (+ 0x10000 (* (- code 0xD800) 0x400) (- lo 0xDC00))))
               (invalid! :unpaired-surrogate)))
@@ -87,8 +98,8 @@
   (let [w (mapv #(word octets (+ offset (* 4 %))) (range 16))]
     (reduce (fn [w i]
               (let [w15 (nth w (- i 15)) w2 (nth w (- i 2))
-                    s0 (bit-xor (rotr w15 7) (rotr w15 18) (bit-shift-right w15 3))
-                    s1 (bit-xor (rotr w2 17) (rotr w2 19) (bit-shift-right w2 10))]
+                    s0 (bit-xor (rotr w15 7) (rotr w15 18) (shr w15 3))
+                    s1 (bit-xor (rotr w2 17) (rotr w2 19) (shr w2 10))]
                 (conj w (add32 (nth w (- i 16)) s0 (nth w (- i 7)) s1))))
             w (range 16 64))))
 
@@ -109,7 +120,7 @@
 
 (defn- hex-word [x]
   (apply str (for [shift (range 28 -1 -4)]
-               (nth hex-digits (bit-and (bit-shift-right x shift) 0xF)))))
+               (nth hex-digits (bit-and (shr x shift) 0xF)))))
 
 (defn sha256
   "Lowercase hex SHA-256 of the UTF-8 bytes of string `text`."

@@ -38,7 +38,7 @@
   "Hosts on which this module's conformance suite runs in CI. jolt-hegel also
   runs on ClojureCLR and jank; the engine reports the same capabilities there
   until it is qualified on them."
-  #{:jolt :bb :jvm})
+  #{:jolt :bb :jvm :nbb})
 
 (defn capabilities-on
   "Capabilities on `host` with `config`. This is where a capability that

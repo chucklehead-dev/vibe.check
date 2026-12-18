@@ -184,3 +184,40 @@ jobs:
         run: |
           clojure -J--enable-native-access=ALL-UNNAMED -M:jvm:setup-native
           clojure -J--enable-native-access=ALL-UNNAMED -M:jvm:test
+
+  nbb:
+    name: ${{ matrix.suite }} / nbb
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: core
+            directory: test/nbb
+          - suite: Hegel engine
+            directory: modules/engine-hegel/test/nbb
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # nbb loads source from a checkout, so fetch jolt-hegel at the commit that
+      # the Hegel module's deps.edn pins.
+      - name: Check out jolt-hegel at the pinned commit
+        if: matrix.suite == 'Hegel engine'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          sha=$(grep -A2 'io.github.chucklehead-dev/jolt-hegel' modules/engine-hegel/deps.edn | grep -o '[0-9a-f]\{40\}')
+          git init -q "$RUNNER_TEMP/jolt-hegel"
+          git -C "$RUNNER_TEMP/jolt-hegel" fetch -q --depth 1 https://github.com/chucklehead-dev/jolt-hegel.git "$sha"
+          git -C "$RUNNER_TEMP/jolt-hegel" checkout -q FETCH_HEAD
+          echo "JOLT_HEGEL=$RUNNER_TEMP/jolt-hegel" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test

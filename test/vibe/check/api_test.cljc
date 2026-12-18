@@ -38,7 +38,7 @@
 (deftest there-is-no-default-engine
   (is (= ::check/no-engine
          (:type (ex-data (try (check/check p)
-                              (catch #?(:cljr Exception :default Throwable) e e)))))))
+                              (catch #?(:cljr Exception :cljs :default :default Throwable) e e)))))))
 
 (deftest missing-capabilities-are-refused-before-the-engine-runs
   (reset! runs [])

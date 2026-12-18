@@ -79,7 +79,7 @@
   (is (r/capability? :stub/flip))
   (is (r/capability? :draw-during-trial))
   (is (not (r/capability? :no-such-capability)))
-  (is (thrown? #?(:cljr Exception :default Throwable)
+  (is (thrown? #?(:cljr Exception :cljs :default :default Throwable)
                (p/property {:id "infer/bad" :bindings [] :requires #{:no-such-capability}}
                            (fn [_] true)))))
 

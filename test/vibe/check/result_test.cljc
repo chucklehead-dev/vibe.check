@@ -82,7 +82,7 @@
                          "duplicate names" #(p/property {:id "x" :bindings [[:x gen/boolean] [:x gen/boolean]]} (fn [_] true))}]
     (testing label
       (is (= ::p/invalid-property
-             (:type (ex-data (try (thunk) nil (catch #?(:cljr Exception :default Throwable) e e)))))))))
+             (:type (ex-data (try (thunk) nil (catch #?(:cljr Exception :cljs :default :default Throwable) e e)))))))))
 
 (deftest trial-operations-outside-a-trial-say-so
-  (is (= ::p/no-trial (:type (ex-data (try (p/draw! gen/boolean) (catch #?(:cljr Exception :default Throwable) e e)))))))
+  (is (= ::p/no-trial (:type (ex-data (try (p/draw! gen/boolean) (catch #?(:cljr Exception :cljs :default :default Throwable) e e)))))))
