@@ -1,0 +1,14 @@
+{:paths ["src"]
+ ;; The hegel-clj engine depends on vibe.check and on hegel-clj, which brings
+ ;; hegel-java and its bundled libhegel. It runs on the JVM only, with Java 22
+ ;; or later.
+ :deps {io.github.chucklehead-dev/vibe.check {:local/root "../.."}
+        com.aphyr/hegel-clj {:mvn/version "0.1.1"}}
+
+ :aliases
+ {;; The suite also runs the test.check engine, to compare the two.
+  :test {:extra-paths ["test"]
+         :extra-deps {io.github.chucklehead-dev/vibe.check.engine-test-check
+                      {:local/root "../engine-test-check"}}
+         :jvm-opts ["--enable-native-access=ALL-UNNAMED"]
+         :main-opts ["-m" "vibe.check.engine.hegel-clj-test-runner"]}}}

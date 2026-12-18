@@ -3,7 +3,7 @@
   (:require [clojure.test :as t :refer [deftest is]]
             [vibe.check :as check]
             [vibe.check.conformance.corpus :as corpus]
-            [vibe.check.gen :as gen]
+            #?(:cljs [vibe.check.gen :as gen])
             [vibe.check.engine.test-check :as test-check]
             [vibe.check.property :as p]
             [vibe.check.result :as r]))
