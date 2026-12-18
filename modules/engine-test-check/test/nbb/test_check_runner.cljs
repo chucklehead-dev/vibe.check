@@ -1,4 +1,4 @@
-(ns test-runner
+(ns test-check-runner
   "The test.check engine's tests on nbb. nbb bundles no test.check, so the
   classpath carries test.check's source and, ahead of it, this module's nbb/
   directory, which replaces the one test.check namespace that nbb cannot load.
