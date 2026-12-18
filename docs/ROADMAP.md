@@ -22,6 +22,7 @@ the FFI hosts. The testing semantics built on top of it belong in vibe.check.
 | `hegel.clojure-test`, `hegel.check.clojure-test` | `vibe.check.clojure-test` (`check!`, `defspec`) | has its own version |
 | `hegel.stateful`, `hegel.stateful.journal`, `hegel.stateful.history` (sequential machines) | `vibe.check.stateful`, same `:hegel/stateful-history` format | has its own version |
 | `hegel.malli` | `vibe.check.malli` (`modules/malli`), same supported subset, for every engine | has its own version |
+| `hegel.writ` | `vibe.check.writ` (`modules/writ`), same Writ data contracts; laws and behaviour plans on every engine, state graphs on engines with `:state-machine` | has its own version |
 | `hegel.check.generators`, `hegel.check.properties` | the optional test.check compatibility façade | not started |
 | `hegel.host`, `hegel.validation` and similar portable helpers | vibe.check's host seam, where testing code needs them | `vibe.check.host`, `vibe.check.internal.validation` |
 
@@ -40,6 +41,7 @@ Where vibe.check has its own version, the error keys are vibe.check's own:
 `:vibe.check.history/*` instead of `:hegel.trace/*` and `:hegel.history/*`,
 `:vibe.check.stateful/*` instead of `:hegel.stateful/*`,
 `:vibe.check.malli/*` instead of `:hegel.malli/*`,
+`:vibe.check.writ/*` instead of `:hegel.writ/*`,
 and `:vibe.check/usage-error?` and `:vibe.check/inconclusive?` instead of the
 `:hegel/` markers. Rule and search semantics are unchanged.
 
