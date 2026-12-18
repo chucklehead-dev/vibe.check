@@ -5,9 +5,34 @@
 [hegel-clj](https://github.com/aphyr/hegel-clj), which wraps hegel-java. It is
 a separate module so the vibe.check core has no engine dependency. It runs on
 the JVM only, with Java 22 or later, because hegel-java reaches libhegel
-through the Foreign Function and Memory API. hegel-java bundles libhegel, so
-there is nothing to install. Pass `--enable-native-access=ALL-UNNAMED` to the
-JVM to silence its native-access warning.
+through the Foreign Function and Memory API. Pass
+`--enable-native-access=ALL-UNNAMED` to the JVM to silence its native-access
+warning.
+
+## Platforms
+
+hegel-java 0.11.1, which hegel-clj 0.1.1 depends on, bundles libhegel 0.51.0
+for these platforms only, so nothing needs installing there:
+
+| OS | Architectures |
+| --- | --- |
+| Linux | amd64, arm64 |
+| Windows | amd64, arm64 |
+| macOS | arm64 (Apple silicon) |
+
+Every other platform, including Intel macOS, fails at runtime when the first
+run loads libhegel, unless you supply the library yourself. Build or obtain
+libhegel 0.51.0 for that platform (the version hegel-java 0.11.1 binds to) and
+point the `HEGEL_LIBHEGEL_PATH` environment variable at the library file
+itself, not its directory:
+
+```bash
+HEGEL_LIBHEGEL_PATH=/opt/libhegel/libhegel.dylib clojure -M:test
+```
+
+hegel-java refuses a `HEGEL_LIBHEGEL_PATH` that does not name a regular file.
+This repository's CI qualifies the engine on Linux amd64 only. The other
+bundled platforms are expected to work but have not been run here.
 
 ```clojure
 ;; deps.edn

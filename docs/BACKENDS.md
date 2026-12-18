@@ -30,7 +30,7 @@ Cells show the capabilities that a module's CI qualifies through the
 conformance suite. "Planned" and "not qualified" mean the suite has not run
 there.
 
-| Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb) | test.check: ClojureScript | hegel-clj: JVM |
+| Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb) | test.check: ClojureScript | hegel-clj: JVM (CI: Linux amd64) |
 | --- | --- | --- | --- | --- | --- | --- |
 | generated bindings, `assume!` | yes | yes | not qualified | yes | planned | yes |
 | `:shrinking` | yes | yes (Hegel native) | not qualified | yes (Hegel native) | planned | yes (Hegel native) |
@@ -54,7 +54,11 @@ records hegel-java's reproduce blob, and its references are tied to the
 hegel-clj and hegel-java versions in the engine's `:version`, which
 `replay-native` checks. hegel-clj 0.1.1 pins hegel-java 0.11.1 (libhegel
 0.51.0), while jolt-hegel follows newer libhegel releases. hegel-clj runs only
-on the JVM, on Java 22 or later.
+on the JVM, on Java 22 or later. hegel-java bundles libhegel only for Linux
+amd64 and arm64, Windows amd64 and arm64, and macOS arm64. Other platforms,
+Intel macOS included, need a libhegel 0.51.0 supplied through
+`HEGEL_LIBHEGEL_PATH` (see [the module README](../modules/engine-hegel-clj/README.md#platforms)).
+The hegel-clj column is qualified by CI on Linux amd64 only.
 
 ## Adding a backend
 
