@@ -4,7 +4,8 @@
   that compare engines see Hegel alone.
 
   Run from this directory with JOLT_HEGEL set to a jolt-hegel checkout at the
-  commit deps.edn pins: `npm ci && npm test`."
+  commit deps.edn pins: `npm ci && npm test`. npm's pretest step refuses a
+  checkout at another commit unless JOLT_HEGEL_ANY_COMMIT=1."
   (:require [clojure.test :as t]
             [vibe.check :as check]
             [vibe.check.engine :as engine]

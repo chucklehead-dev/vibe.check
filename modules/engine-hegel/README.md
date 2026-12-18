@@ -39,6 +39,7 @@ Install libhegel once with jolt-hegel's installer (`bb setup-native`,
 | `:shrinking` | Hegel's native shrinking |
 | `:portable-replay` | vibe.check's engine-independent example evaluator |
 | `:native-replay` | jolt-hegel replay bundles, only when the engine has a deployment identity |
+| `:async-trial` | `hegel.core/run-test-async!`, on ClojureScript only; awaited failures carry no native replay reference |
 
 `(hegel/engine)` offers everything except native replay.
 `(hegel/engine {:hegel-sha "<40-hex>" :runtime {:version … :os … :arch …}})`
@@ -56,3 +57,16 @@ A property with no inputs passes with `:completion :search-space`.
 `bb test`, `jolt -M:test` or `clojure -M:jvm:test` run vibe.check's conformance
 suite on Hegel and test.check together, plus Hegel-specific checks.
 jolt-hegel keeps its own `hegel.core` characterization suite.
+
+On nbb, `test/nbb` runs the conformance suite on Hegel alone. nbb loads
+jolt-hegel from source, so point `JOLT_HEGEL` at a jolt-hegel checkout (by
+default, `jolt-hegel` beside this repository) at the commit `deps.edn` pins:
+
+```sh
+cd test/nbb && npm ci && JOLT_HEGEL=../../../../../jolt-hegel npm test
+```
+
+Before the suite runs, `check_jolt_hegel.mjs` refuses a checkout at another
+commit, so a local run can't qualify the engine against code it doesn't depend
+on. Set `JOLT_HEGEL_ANY_COMMIT=1` to run against another commit, or a
+checkout that is not a git repository, on purpose.
