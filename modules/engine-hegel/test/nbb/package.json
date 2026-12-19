@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "pretest": "node check_jolt_hegel.mjs",
-    "test": "nbb --classpath ../../../../src:../../src:${JOLT_HEGEL:-../../../../../jolt-hegel}/src conformance_test.cljs"
+    "test": "nbb --classpath ../../../../src:../../src:..:${JOLT_HEGEL:-../../../../../jolt-hegel}/src -m vibe.check.engine.hegel-node-runner/main"
   },
   "devDependencies": {
     "koffi": "3.5.1",

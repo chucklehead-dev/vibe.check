@@ -1,11 +1,8 @@
-(ns conformance-test
-  "vibe.check's conformance suite on the Hegel engine on nbb, where jolt-hegel
-  reaches libhegel through koffi. test.check is not run here, so the checks
-  that compare engines see Hegel alone.
-
-  Run from this directory with JOLT_HEGEL set to a jolt-hegel checkout at the
-  commit deps.edn pins: `npm ci && npm test`. npm's pretest step refuses a
-  checkout at another commit unless JOLT_HEGEL_ANY_COMMIT=1."
+(ns vibe.check.engine.hegel-node-test
+  "vibe.check's conformance suite on the Hegel engine on Node, where
+  jolt-hegel reaches libhegel through koffi: on nbb and compiled by
+  shadow-cljs. test.check is not run here, so the checks that compare engines
+  see Hegel alone. vibe.check.engine.hegel-node-runner runs it."
   (:require [clojure.test :as t]
             [vibe.check :as check]
             [vibe.check.engine :as engine]
@@ -28,17 +25,18 @@
 
 (suite/deftests config)
 
-(t/deftest runs-on-nbb
-  (t/is (= :nbb (get-in (engine/check engine
-                                      (prop/for-all {:id "nbb/host"} [n (gen/integer 0 3)]
-                                        (<= 0 n 3)))
-                        [:engine :host]))))
+(t/deftest runs-on-a-javascript-host
+  (t/is (contains? #{:nbb :cljs}
+                   (get-in (engine/check engine
+                                         (prop/for-all {:id "node/host"} [n (gen/integer 0 3)]
+                                           (<= 0 n 3)))
+                           [:engine :host]))))
 
 ;; Awaited properties: Hegel shrinks across an await, and a failure carries
 ;; portable evidence only, since Hegel replays bundles synchronously.
 (t/deftest hegel-awaits-and-shrinks-async-properties
   (t/async done
-    (let [p (prop/for-all {:id "nbb/async-shrink" :async? true
+    (let [p (prop/for-all {:id "node/async-shrink" :async? true
                            :requires #{:draw-during-trial}}
                           [x (gen/integer 0 1000)]
               (-> (js/Promise.resolve x)
@@ -53,22 +51,3 @@
                    (t/is (nil? (get-in result [:replay :native])))))
           (.catch (fn [e] (t/is (nil? e))))
           (.then done)))))
-
-;; Async tests finish after run-tests returns, so take the verdict from the
-;; summary cljs.test reports at the end of the whole run.
-(defonce ^:private finished? (atom false))
-
-(defmethod t/report [::t/default :end-run-tests] [{:keys [fail error]}]
-  (reset! finished? true)
-  (when (pos? (+ fail error))
-    (set! (.-exitCode js/process) 1)))
-
-;; A test whose promise never settles leaves nothing for Node to wait on, so
-;; the process would exit quietly with status 0.
-(.on js/process "exit"
-     (fn [_]
-       (when-not @finished?
-         (println "FAIL: the test run never finished; an async test did not settle")
-         (set! (.-exitCode js/process) 1))))
-
-(t/run-tests 'conformance-test)

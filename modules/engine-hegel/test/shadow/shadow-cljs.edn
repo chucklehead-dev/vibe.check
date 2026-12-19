@@ -1,0 +1,20 @@
+;; The Hegel engine's Node tests compiled by shadow-cljs, through the runner
+;; nbb uses. Macros expand on the JVM. Run from this directory:
+;; `npm ci && npm test` (no optimizations) or `npm run test:release`
+;; (:advanced). jolt-hegel's source comes from a checkout at the commit
+;; deps.edn pins: the npm scripts go through shadow.mjs, which points
+;; JOLT_HEGEL_SRC and JOLT_HEGEL_RESOURCES at JOLT_HEGEL's checkout when it is
+;; set; otherwise a checkout beside this repository. npm's pretest step checks
+;; the checkout's commit.
+{:source-paths ["../../../../src"
+                "../../src"
+                ".."
+                #shadow/env ["JOLT_HEGEL_SRC" "../../../../../jolt-hegel/src"]
+                #shadow/env ["JOLT_HEGEL_RESOURCES" "../../../../../jolt-hegel/resources"]]
+ :builds
+ {:hegel {:target :node-script
+          :main vibe.check.engine.hegel-node-runner/main
+          :output-to "out/hegel.js"
+          :compiler-options {:infer-externs :auto}
+          ;; Release builds drop deftests unless told to keep them.
+          :release {:compiler-options {:load-tests true}}}}}

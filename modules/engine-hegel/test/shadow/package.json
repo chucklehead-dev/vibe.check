@@ -1,0 +1,22 @@
+{
+  "name": "vibe-check-engine-hegel-shadow-cljs-tests",
+  "private": true,
+  "description": "The Hegel engine's Node tests compiled by shadow-cljs",
+  "scripts": {
+    "pretest": "node ../nbb/check_jolt_hegel.mjs",
+    "test": "node shadow.mjs compile hegel && node out/hegel.js",
+    "pretest:release": "node ../nbb/check_jolt_hegel.mjs",
+    "test:release": "node shadow.mjs release hegel && node out/hegel.js"
+  },
+  "devDependencies": {
+    "koffi": "3.5.1",
+    "shadow-cljs": "3.6.0"
+  },
+  "optionalDependencies": {
+    "@hegeldev/hegel-darwin-arm64": "0.6.7",
+    "@hegeldev/hegel-linux-arm64": "0.6.7",
+    "@hegeldev/hegel-linux-x64": "0.6.7",
+    "@hegeldev/hegel-win32-arm64": "0.6.7",
+    "@hegeldev/hegel-win32-x64": "0.6.7"
+  }
+}

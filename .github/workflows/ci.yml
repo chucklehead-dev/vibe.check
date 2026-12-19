@@ -362,7 +362,9 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: test/shadow/package-lock.json
+          cache-dependency-path: |
+            test/shadow/package-lock.json
+            modules/engine-hegel/test/shadow/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -372,12 +374,30 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.m2/repository
-          key: shadow-cljs-m2-${{ runner.os }}-${{ hashFiles('test/shadow/package-lock.json', 'test/shadow/shadow-cljs.edn') }}
+          key: shadow-cljs-m2-${{ runner.os }}-${{ hashFiles('test/shadow/package-lock.json', 'test/shadow/shadow-cljs.edn', 'modules/engine-hegel/test/shadow/package-lock.json') }}
+      # The Hegel engine's build compiles jolt-hegel from a checkout at the
+      # commit the Hegel module's deps.edn pins.
+      - name: Check out jolt-hegel at the pinned commit
+        working-directory: .
+        run: |
+          set -euo pipefail
+          sha=$(grep -A2 'io.github.chucklehead-dev/jolt-hegel' modules/engine-hegel/deps.edn | grep -o '[0-9a-f]\{40\}')
+          git init -q "$RUNNER_TEMP/jolt-hegel"
+          git -C "$RUNNER_TEMP/jolt-hegel" fetch -q --depth 1 https://github.com/chucklehead-dev/jolt-hegel.git "$sha"
+          git -C "$RUNNER_TEMP/jolt-hegel" checkout -q FETCH_HEAD
+          echo "JOLT_HEGEL=$RUNNER_TEMP/jolt-hegel" >> "$GITHUB_ENV"
       - run: npm ci
       # Resolve JVM dependencies on their own, so that a stalled download
       # fails here in minutes instead of using up the job.
       - name: Resolve shadow-cljs dependencies
         timeout-minutes: 10
         run: npx shadow-cljs classpath > /dev/null
-      - name: Run ${{ matrix.scripts }}
+      - name: Run ${{ matrix.scripts }} (core and test.check engine)
         run: for script in ${{ matrix.scripts }}; do npm run "$script"; done
+      # libhegel comes from the npm package that Hegel's TypeScript frontend
+      # publishes for each platform, pinned in package-lock.json.
+      - name: Run ${{ matrix.scripts }} (Hegel engine)
+        working-directory: modules/engine-hegel/test/shadow
+        run: |
+          npm ci
+          for script in ${{ matrix.scripts }}; do npm run "$script"; done
