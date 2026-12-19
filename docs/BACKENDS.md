@@ -30,7 +30,7 @@ Cells show the capabilities that a module's CI qualifies through the
 conformance suite. "Planned" and "not qualified" mean the suite has not run
 there.
 
-| Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb) | test.check: ClojureScript (nbb) | hegel-clj: JVM (CI: Linux amd64) |
+| Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb, shadow-cljs) | test.check: ClojureScript (nbb, shadow-cljs) | hegel-clj: JVM (CI: Linux amd64) |
 | --- | --- | --- | --- | --- | --- | --- |
 | generated bindings, `assume!` | yes | yes | not qualified | yes | yes | yes |
 | `:shrinking` | yes | yes (Hegel native) | not qualified | yes (Hegel native) | yes | yes (Hegel native) |
@@ -50,10 +50,11 @@ ClojureScript for Node (shadow-cljs, with and without `:advanced`; see
 that ClojureCLR, jank and other ClojureScript hosts can follow. Compiled
 ClojureScript expands `for-all` and `defhelper` on the JVM, where they infer
 `:requires` from the ClojureScript compiler's analysis; `infer-requires`
-called at run time finds nothing there. On nbb, jolt-hegel reaches libhegel through
-koffi; it runs on Linux in this repository's CI (see `test/nbb` and
-`modules/engine-hegel/test/nbb`). There, 64-bit draws past 2^53 arrive as the
-nearest double. jolt-hegel awaits promise-returning properties with
+called at run time finds nothing there. On Node, jolt-hegel reaches libhegel through
+koffi. This repository's CI runs it on nbb on Linux (`modules/engine-hegel/test/nbb`)
+and compiled by shadow-cljs on Linux, macOS and Windows
+(`modules/engine-hegel/test/shadow`), with the same tests through the same
+runner. There, 64-bit draws past 2^53 arrive as the nearest double. jolt-hegel awaits promise-returning properties with
 `hegel.core/run-test-async!`; their failures carry portable evidence but no
 native replay reference, because Hegel replays bundles synchronously.
 

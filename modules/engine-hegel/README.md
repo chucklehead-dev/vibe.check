@@ -59,13 +59,20 @@ A property with no inputs passes with `:completion :search-space`.
 suite on Hegel and test.check together, plus Hegel-specific checks.
 jolt-hegel keeps its own `hegel.core` characterization suite.
 
-On nbb, `test/nbb` runs the conformance suite on Hegel alone. nbb loads
+On Node, `vibe.check.engine.hegel-node-runner` runs the conformance suite on
+Hegel alone, plus Node-specific checks such as awaited properties. `test/nbb`
+runs it on nbb, and `test/shadow` compiles it with shadow-cljs (`npm test`
+without optimizations, `npm run test:release` with `:advanced`). Both load
 jolt-hegel from source, so point `JOLT_HEGEL` at a jolt-hegel checkout (by
 default, `jolt-hegel` beside this repository) at the commit `deps.edn` pins:
 
 ```sh
 cd test/nbb && npm ci && JOLT_HEGEL=../../../../../jolt-hegel npm test
+cd test/shadow && npm ci && JOLT_HEGEL=../../../../../jolt-hegel npm test
 ```
+
+`test/shadow/shadow.mjs` adds the checkout's `src` and `resources` to
+shadow-cljs's source paths.
 
 Before the suite runs, `check_jolt_hegel.mjs` refuses a checkout at another
 commit, so a local run can't qualify the engine against code it doesn't depend

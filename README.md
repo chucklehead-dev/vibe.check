@@ -83,7 +83,7 @@ v0.1 in progress: generators, properties, results, portable and native replay,
 state machines, run reporting, and a conformance suite that every engine adapter runs. Runs on
 Babashka, Jolt, JVM Clojure, nbb (ClojureScript on Node, with the test.check and jolt-hegel
 engines; there, `check-async` runs properties whose bodies return promises) and
-ClojureScript compiled by shadow-cljs for Node (with the test.check engine), and
+ClojureScript compiled by shadow-cljs for Node (with the test.check and jolt-hegel engines), and
 [`modules/malli`](modules/malli) turns Malli schemas into generators for every engine. See
 [the contract](docs/CONTRACT.md) and
 [how vibe.check relates to jolt-hegel](docs/ROADMAP.md).
