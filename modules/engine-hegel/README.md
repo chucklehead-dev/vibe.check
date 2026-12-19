@@ -71,8 +71,8 @@ cd test/nbb && npm ci && JOLT_HEGEL=../../../../../jolt-hegel npm test
 cd test/shadow && npm ci && JOLT_HEGEL=../../../../../jolt-hegel npm test
 ```
 
-`test/shadow/shadow.mjs` adds the checkout's `src` and `resources` to
-shadow-cljs's source paths.
+`test/shadow/shadow.mjs` passes the checkout's `src` and `resources` to
+`shadow-cljs.edn` as `JOLT_HEGEL_SRC` and `JOLT_HEGEL_RESOURCES`.
 
 Before the suite runs, `check_jolt_hegel.mjs` refuses a checkout at another
 commit, so a local run can't qualify the engine against code it doesn't depend
