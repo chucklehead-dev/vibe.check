@@ -1,0 +1,31 @@
+name: Cache Clojure dependencies
+description: >-
+  Restore the Maven repository and Git dependency checkouts that the Clojure
+  CLI, Babashka and Jolt resolve into, so a job downloads from Maven Central,
+  Clojars and GitHub only what a changed manifest adds.
+inputs:
+  lane:
+    description: >-
+      Jobs that resolve the same dependencies share a lane. Give each job and
+      matrix entry its own lane, since the first job to save a key wins.
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: manifests
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: |
+        digest=$(git ls-files --stage -- 'deps.edn' 'bb.edn' '*/deps.edn' '*/bb.edn' | git hash-object --stdin)
+        echo "digest=$digest" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.gitlibs
+          ~/.jolt/gitlibs
+        key: deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.lane }}-${{ steps.manifests.outputs.digest }}
+        # After a manifest change, start from this lane's last cache, so only
+        # the new artifacts are downloaded.
+        restore-keys: |
+          deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.lane }}-
