@@ -1,6 +1,7 @@
 (ns vibe.check.test-check-api-test
   "The public vibe.check namespace on the test.check engine."
   (:require [clojure.test :refer [deftest is testing]]
+            #?(:cljs [cljs.reader :refer [read-string]])
             [vibe.check :as check]
             [vibe.check.engine.test-check :as test-check]
             [vibe.check.gen :as gen]

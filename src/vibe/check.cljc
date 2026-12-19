@@ -13,6 +13,7 @@
   `check` returns a version 1 run result (see vibe.check.result). The engine is
   chosen explicitly, per call or for a dynamic scope with `with-options`;
   loading an adapter namespace never changes a default."
+  #?(:cljs (:require-macros [vibe.check]))
   (:require [vibe.check.engine :as engine]
             [vibe.check.evidence :as evidence]
             [vibe.check.result :as result]))

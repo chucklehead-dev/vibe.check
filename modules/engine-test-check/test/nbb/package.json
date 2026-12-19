@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "pretest": "node fetch_test_check.mjs",
-    "test": "nbb --classpath ../../nbb:.test.check/src/main/clojure:../../../../src:../../src:.. test_check_runner.cljs"
+    "test": "nbb --classpath ../../nbb:.test.check/src/main/clojure:../../../../src:../../src:.. -m vibe.check.test-check-node-runner/main"
   },
   "devDependencies": {
     "nbb": "1.6.215"

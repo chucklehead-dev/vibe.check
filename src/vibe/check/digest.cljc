@@ -50,7 +50,7 @@
   [s]
   (loop [cs (seq s) out (transient [])]
     (if-let [c (first cs)]
-      (let [code #?(:cljs (.charCodeAt c 0) :default (int c))]
+      (let [code #?(:cljs (.charCodeAt ^string c 0) :default (int c))]
         (cond
           (<= 0xD800 code 0xDBFF)
           (let [lo (some-> (second cs) #?(:cljs (.charCodeAt 0) :default int))]

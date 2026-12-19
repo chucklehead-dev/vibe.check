@@ -31,6 +31,7 @@
   :pass, the minimal failing assertions (or one :fail) for a failure, a :fail
   for an exhausted or unsupported run, and an :error for an error run. Give
   {:on-unsupported :skip} to report an unsupported run as skipped instead."
+  #?(:cljs (:require-macros [vibe.check.clojure-test]))
   (:require [clojure.string :as str]
             [clojure.test :as ct]
             [vibe.check :as check]
@@ -144,17 +145,24 @@
   (report! opts (run opts prop)))
 
 (defn- source-location
-  "Where a macro call is, for the events vibe.check reports itself."
-  [form]
-  {:file (if (= *file* "NO_SOURCE_PATH") (str (ns-name *ns*)) *file*)
+  "Where a macro call is, for the events vibe.check reports itself. `env` is
+  the macro's &env: compiled ClojureScript expands macros on the JVM, where
+  the file being compiled is the ClojureScript compiler's, not *file*."
+  [env form]
+  {:file (if (contains? env :ns)
+           #?(:clj (some-> (resolve 'cljs.analyzer/*cljs-file*) deref str)
+              :default nil)
+           #?(:org.babashka/nbb (if (= *file* "NO_SOURCE_PATH") (str (ns-name *ns*)) *file*)
+              :cljs nil
+              :default (if (= *file* "NO_SOURCE_PATH") (str (ns-name *ns*)) *file*)))
    :line (or (:line (meta form)) 0)})
 
 (defmacro check!
   "Check `prop` inside a deftest, report the run to clojure.test and return
   it. opts are vibe.check/check options plus :on-unsupported."
-  ([prop] `(check-and-report! ~(source-location &form) ~prop))
+  ([prop] `(check-and-report! ~(source-location &env &form) ~prop))
   ([opts prop]
-   `(check-and-report! (merge ~(source-location &form) ~opts) ~prop)))
+   `(check-and-report! (merge ~(source-location &env &form) ~opts) ~prop)))
 
 (defn spec-options
   "Normalise defspec options: nil, a number of trials, or a map of check
@@ -193,8 +201,8 @@
   returns the run result without reporting, where overrides is a number of
   trials or an options map. clojure.test runs it as a test and reports the
   run."
-  ([name prop] (defspec-form (source-location &form) name nil prop))
-  ([name options prop] (defspec-form (source-location &form) name options prop)))
+  ([name prop] (defspec-form (source-location &env &form) name nil prop))
+  ([name options prop] (defspec-form (source-location &env &form) name options prop)))
 
 (defn options-fixture
   "A clojure.test fixture that runs tests with `opts` as default check
