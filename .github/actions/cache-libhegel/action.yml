@@ -1,0 +1,24 @@
+name: Cache verified libhegel
+description: >-
+  Reuse the libhegel release that the pinned jolt-hegel installs, in
+  HEGEL_CACHE_DIR. The installer still checks its SHA-256 and downloads it
+  again on a mismatch.
+runs:
+  using: composite
+  steps:
+    - id: pin
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: |
+        if [ -z "${HEGEL_CACHE_DIR:-}" ]; then
+          echo "Set HEGEL_CACHE_DIR before caching libhegel" >&2
+          exit 1
+        fi
+        # modules/engine-hegel pins jolt-hegel, which pins libhegel.
+        echo "pin=$(git hash-object modules/engine-hegel/deps.edn)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: ${{ env.HEGEL_CACHE_DIR }}
+        key: libhegel-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.pin.outputs.pin }}
+        restore-keys: |
+          libhegel-v1-${{ runner.os }}-${{ runner.arch }}-
