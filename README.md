@@ -80,19 +80,21 @@ See [backends](docs/BACKENDS.md) for the capability matrix by engine and host.
 ## Installation
 
 vibe.check is used as a Git dependency. The core and each module are
-separate dependencies in this one repository; take the commit of a release
-tag (see [the changelog](CHANGELOG.md)) for all of them:
+separate dependencies in this one repository; use the same release tag (see
+[the changelog](CHANGELOG.md)) for all of them:
 
 ```clojure
 {:deps {io.github.chucklehead-dev/vibe.check
         {:git/url "https://github.com/chucklehead-dev/vibe.check.git"
-         :git/tag "v0.1.0" :git/sha "<the tag's commit>"}
+         :git/tag "v0.1.0"}
         io.github.chucklehead-dev/vibe.check.engine-test-check
         {:git/url "https://github.com/chucklehead-dev/vibe.check.git"
-         :git/tag "v0.1.0" :git/sha "<the tag's commit>"
+         :git/tag "v0.1.0"
          :deps/root "modules/engine-test-check"}}}
 ```
 
+The Clojure CLI also needs each tag's commit as `:git/sha`: run
+`clojure -X:deps git-resolve-tags` once to add it to your `deps.edn`.
 Each module's README gives its coordinate and any setup it needs (the Hegel
 engine installs libhegel; hegel-clj needs Java 22 or later).
 
