@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `modules/engine-hegel` pins jolt-hegel at commit `85be444`, which compiles
+  with shadow-cljs. The Hegel engine is now qualified on ClojureScript
+  compiled by shadow-cljs for Node, unoptimized and with `:advanced`, on
+  Linux, macOS and Windows, and `qualified-hosts` includes `:cljs`.
+
 ## v0.1.0
 
 The first release. vibe.check is one property-testing interface for the
