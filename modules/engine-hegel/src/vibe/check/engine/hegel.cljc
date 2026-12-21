@@ -39,10 +39,11 @@
   (conj base-capabilities :native-replay))
 
 (def qualified-hosts
-  "Hosts on which this module's conformance suite runs in CI. jolt-hegel also
+  "Hosts on which this module's conformance suite runs in CI (:cljs is
+  ClojureScript compiled by shadow-cljs for Node). jolt-hegel also
   runs on ClojureCLR and jank; the engine reports the same capabilities there
   until it is qualified on them."
-  #{:jolt :bb :jvm :nbb})
+  #{:jolt :bb :jvm :nbb :cljs})
 
 (defn capabilities-on
   "Capabilities on `host` with `config`. This is where a capability that
