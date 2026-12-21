@@ -1,0 +1,13 @@
+{
+  "name": "vibe-check-cherry-tests",
+  "private": true,
+  "description": "vibe.check's core tests compiled by cherry",
+  "type": "module",
+  "scripts": {
+    "pretest": "node compile.mjs",
+    "test": "node out/cherry/runner.mjs"
+  },
+  "devDependencies": {
+    "cherry-cljs": "0.6.39"
+  }
+}

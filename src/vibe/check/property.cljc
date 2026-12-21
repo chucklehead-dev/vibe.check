@@ -367,7 +367,7 @@
 ;; Evaluation
 
 (defn- type-name [e]
-  #?(:cljs (cond (instance? ExceptionInfo e) "cljs.core/ExceptionInfo"
+  #?(:cljs (cond (some? (ex-data e)) "cljs.core/ExceptionInfo"
                  (instance? js/Error e) (.-name ^js e)
                  :else (str (type e)))
      :default (str (type e))))

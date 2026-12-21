@@ -106,7 +106,8 @@ state machines, run reporting, and a conformance suite that every engine
 adapter runs. It runs on Babashka, Jolt, JVM Clojure, nbb (ClojureScript on
 Node, with the test.check and jolt-hegel engines, where `check-async` runs
 properties whose bodies return promises) and ClojureScript compiled by
-shadow-cljs for Node (with the test.check and jolt-hegel engines).
+shadow-cljs for Node (with the test.check and jolt-hegel engines). The core
+also compiles with cherry, which has no engine yet.
 [`modules/malli`](modules/malli) turns Malli schemas into generators and
 [`modules/writ`](modules/writ) checks Writ specs, both on every engine. See
 [the changelog](CHANGELOG.md), [the contract](docs/CONTRACT.md) and

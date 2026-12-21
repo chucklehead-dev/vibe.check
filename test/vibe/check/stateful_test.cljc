@@ -10,6 +10,13 @@
 ;; ---------------------------------------------------------------------------
 ;; Stub engines
 
+(defn- declared
+  "Property options for a body that calls sm/run! or sm/history!. for-all
+  infers :state-machine from them; cherry has no var metadata to infer from,
+  so there the property declares it."
+  [opts]
+  #?(:cherry (assoc opts :requires #{:state-machine}) :default opts))
+
 (defn- scripted-draw
   "A draw function that returns the scripted integers in order, then the
   lower bound of each description."
@@ -90,7 +97,7 @@
 ;; Script: steps, then one choice per attempt (0 = first enabled rule).
 
 (deftest run-returns-the-final-state
-  (let [p (for-all {:id "sm/final"} [] (= 2 (sm/run! (counter-machine 10))))]
+  (let [p (for-all (declared {:id "sm/final"}) [] (= 2 (sm/run! (counter-machine 10))))]
     (is (= #{:state-machine} (:requires p)) "for-all infers :state-machine from run!")
     (is (= :pass (:outcome (trial p (scripted-draw [2 0 0])))) "inc inc")
     (is (= :fail (:outcome (trial p (scripted-draw [3 0 0 1])))) "inc inc dec")))
@@ -199,7 +206,7 @@
 
 (deftest histories-are-validated-command-records
   (let [seen (atom nil)
-        p (for-all {:id "sm/history"} []
+        p (for-all (declared {:id "sm/history"}) []
             (reset! seen (sm/history! {:max-entries 8} (counter-machine 10 {:max-steps 7})))
             true)]
     (is (= #{:state-machine} (:requires p)))
@@ -320,18 +327,22 @@
         "an opaque object in metadata does not survive into the history")
     (is (nil? (meta (sm/validate-history! @seen))))))
 
-(defrecord Entry [input])
+;; cherry has no defrecord.
+#?(:cherry nil
+   :default
+   (do
+     (defrecord Entry [input])
 
-(deftest record-entries-are-refused
-  (doseq [[label entry] {"a record entry" (->Entry 1)
-                         "a nested record" {:input (->Entry 1)}}]
-    (testing label
-      (let [m {:initial-state 0 :rules [(sm/rule :r (fn [n] (sm/entry! entry) (inc n)))]}
-            p (for-all {:id "sm/record"} [] (sm/run! {:journal true} m) true)
-            e (try (trial p (scripted-draw [1])) nil
-                   (catch #?(:cljs :default :default Exception) e e))]
-        (is (prop/usage-error? e))
-        (is (= :opaque-value (:reason (ex-data e))))))))
+     (deftest record-entries-are-refused
+       (doseq [[label entry] {"a record entry" (->Entry 1)
+                              "a nested record" {:input (->Entry 1)}}]
+         (testing label
+           (let [m {:initial-state 0 :rules [(sm/rule :r (fn [n] (sm/entry! entry) (inc n)))]}
+                 p (for-all {:id "sm/record"} [] (sm/run! {:journal true} m) true)
+                 e (try (trial p (scripted-draw [1])) nil
+                        (catch #?(:cljs :default :default Exception) e e))]
+             (is (prop/usage-error? e))
+             (is (= :opaque-value (:reason (ex-data e))))))))))
 
 (deftest nested-machines-do-not-share-journals
   (let [inner {:initial-state 0
@@ -366,13 +377,13 @@
       (is (= [:full] @seen)))))
 
 (deftest engines-without-state-machines-refuse-at-preflight
-  (let [p (for-all {:id "sm/preflight"} [] (sm/run! (counter-machine 3)) true)
+  (let [p (for-all (declared {:id "sm/preflight"}) [] (sm/run! (counter-machine 3)) true)
         result (engine/check (random-engine #{:assume}) p {:trials 5})]
     (is (= [] (r/explain-run result)))
     (is (= {:phase :preflight :capabilities #{:state-machine}} (:unsupported result)))))
 
 (deftest a-run-finds-and-reports-a-failing-sequence
-  (let [p (for-all {:id "sm/run"} [] (sm/run! {:journal true} (counter-machine 3)) true)
+  (let [p (for-all (declared {:id "sm/run"}) [] (sm/run! {:journal true} (counter-machine 3)) true)
         eng (random-engine #{:assume :draw-during-trial :state-machine})
         result (engine/check eng p {:trials 50 :seed 1})
         trace (sm/failure-trace result)]

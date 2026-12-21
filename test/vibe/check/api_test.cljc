@@ -4,7 +4,8 @@
             [vibe.check :as check]
             [vibe.check.engine :as engine]
             [vibe.check.gen :as gen]
-            [vibe.check.property :as prop]))
+            [vibe.check.property :as prop]
+            #?(:cljs [vibe.check.test-async :as ta])))
 
 (def runs (atom []))
 
@@ -99,7 +100,7 @@
 
 #?(:cljs
    (deftest check-async-awaits-on-a-capable-engine
-     (t/async done
+     (ta/async done
        (reset! runs [])
        (let [later (fn [v] (js/Promise. (fn [resolve] (js/setTimeout #(resolve v) 0))))
              async-p (prop/for-all {:id "api/async" :async? true} [x (gen/integer 0 1)]
@@ -127,7 +128,7 @@
             (:type (ex-data (try (check/check {:engine stub :seed 9007199254740993} p)
                                  (catch :default e e))))))
      (is (= :pass (:status (check/check {:engine stub :seed 9007199254740991} p))))
-     (t/async done
+     (ta/async done
        (-> (check/check-async {:engine async-stub :seed 1.5} p)
            (.then (fn [_] (is false "an unsafe seed was accepted"))
                   (fn [e] (is (= ::engine/invalid-seed (:type (ex-data e))))))
@@ -135,7 +136,7 @@
 
 #?(:cljs
    (deftest async-trials-nest-and-keep-their-context-to-themselves
-     (t/async done
+     (ta/async done
        (let [later (fn [v] (js/Promise. (fn [resolve] (js/setTimeout #(resolve v) 0))))
              pause (fn [ms] (js/Promise. (fn [resolve] (js/setTimeout resolve ms))))
              ambient (atom [])
@@ -162,7 +163,7 @@
 
 #?(:cljs
    (deftest work-a-trial-leaves-behind-gets-no-trial-context
-     (t/async done
+     (ta/async done
        (let [late (atom nil)
              pause (fn [ms] (js/Promise. (fn [resolve] (js/setTimeout resolve ms))))
              prop* (prop/for-all {:id "api/leaves-work" :async? true} [x (gen/integer 0 1)]
@@ -183,7 +184,7 @@
    (deftest a-microtask-queued-by-a-synchronous-trial-gets-no-trial-context
      ;; A body that returns a plain value has ended when it returns, even
      ;; though check-async only learns that through a promise.
-     (t/async done
+     (ta/async done
        (let [late (atom [])
              prop* (prop/for-all {:id "api/sync-return-microtask" :async? true} [x (gen/integer 0 1)]
                      (js/queueMicrotask
@@ -198,10 +199,12 @@
              (.catch (fn [e] (is (nil? e))))
              (.then done))))))
 
-#?(:cljs
+;; Reaches a private var, which cherry cannot.
+#?(:cherry nil
+   :cljs
    (deftest without-async-local-storage-one-async-run-may-be-in-flight
      ;; Browsers lack AsyncLocalStorage; simulate that host by hiding it.
-     (t/async done
+     (ta/async done
        (let [slot @#'prop/async-local
              als @slot
              set-als! (fn [v] (reset! slot v))
