@@ -339,7 +339,9 @@
       1 {:operations declared :omitted [] :scope :complete}
       (2 3) (checked-selection! (:selection plan) declared))))
 
-(def ^:private max-steps-limit 9223372036854775807)
+;; The most steps a vibe.check.stateful machine accepts: a deeper Writ plan
+;; is refused here rather than when its machine first runs.
+(def ^:private max-steps-limit 1000000)
 
 (defn- explorer-context! [plan]
   (when-not (map? plan) (invalid-explorer-plan! :invalid-plan {}))
@@ -588,35 +590,46 @@
 
 (def ^:private collection-max-size 20)
 
-(defn- collection-generator [types [kind & arguments] stack]
-  (let [part #(shape-generator types % stack)
-        sized {:max-size collection-max-size}]
-    (case kind
-      Opt (some-> (part (first arguments))
-                  (update :generator gen/optional)
-                  (assoc-in [:domain :optional?] true))
-      Tuple (let [parts (mapv part arguments)]
-              (when (every? some? parts)
-                {:generator (apply gen/tuple (mapv :generator parts))
-                 :domain {:kind :tuple :items (mapv :domain parts)}}))
-      Or (let [parts (mapv part arguments)]
-           (when (and (seq parts) (every? some? parts))
-             {:generator (gen/one-of (mapv :generator parts))
-              :domain {:kind :union :alternatives (mapv :domain parts)}}))
-      Vec (when-let [item (part (first arguments))]
-            {:generator (gen/vector (:generator item) sized)
-             :domain {:kind :vector :max-size collection-max-size :item (:domain item)}})
-      List (when-let [item (part (first arguments))]
-             {:generator (gen/fmap #(apply list %) (gen/vector (:generator item) sized))
-              :domain {:kind :list :max-size collection-max-size :item (:domain item)}})
-      Set (when-let [item (part (first arguments))]
-            {:generator (gen/set (:generator item) sized)
-             :domain {:kind :set :max-size collection-max-size :item (:domain item)}})
-      Map (let [[k v] (map part arguments)]
-            (when (and k v)
-              {:generator (gen/map-of (:generator k) (:generator v) sized)
-               :domain {:kind :map :max-size collection-max-size :key (:domain k) :value (:domain v)}}))
-      nil)))
+(defn- collection-form [kind arguments part sized]
+  (case kind
+    Opt (some-> (part (first arguments))
+                (update :generator gen/optional)
+                (assoc-in [:domain :optional?] true))
+    Tuple (let [parts (mapv part arguments)]
+            (when (every? some? parts)
+              {:generator (apply gen/tuple (mapv :generator parts))
+               :domain {:kind :tuple :items (mapv :domain parts)}}))
+    Or (let [parts (mapv part arguments)]
+         (when (and (seq parts) (every? some? parts))
+           {:generator (gen/one-of (mapv :generator parts))
+            :domain {:kind :union :alternatives (mapv :domain parts)}}))
+    Vec (when-let [item (part (first arguments))]
+          {:generator (gen/vector (:generator item) sized)
+           :domain {:kind :vector :max-size collection-max-size :item (:domain item)}})
+    List (when-let [item (part (first arguments))]
+           {:generator (gen/fmap #(apply list %) (gen/vector (:generator item) sized))
+            :domain {:kind :list :max-size collection-max-size :item (:domain item)}})
+    Set (when-let [item (part (first arguments))]
+          {:generator (gen/set (:generator item) sized)
+           :domain {:kind :set :max-size collection-max-size :item (:domain item)}})
+    Map (let [[k v] (map part arguments)]
+          (when (and k v)
+            {:generator (gen/map-of (:generator k) (:generator v) sized)
+             :domain {:kind :map :max-size collection-max-size :key (:domain k) :value (:domain v)}}))
+    nil))
+
+(def ^:private collection-arity
+  "Argument counts of the fixed-arity forms; Tuple and Or take any number."
+  {'Opt 1 'Vec 1 'List 1 'Set 1 'Map 2})
+
+(defn- collection-generator
+  "A malformed form (a fixed-arity form with the wrong number of arguments)
+  derives nothing, like any other unsupported shape."
+  [types [kind & arguments] stack]
+  (let [arity (get collection-arity kind)]
+    (when-not (and arity (not= arity (count arguments)))
+      (collection-form kind arguments #(shape-generator types % stack)
+                       {:max-size collection-max-size}))))
 
 (defn- fixed-map-generator [types shape stack]
   (let [parts (into {} (map (fn [[k s]] [k (shape-generator types s stack)])) shape)]

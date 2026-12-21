@@ -256,6 +256,11 @@
         plan (f/type-state-plan (fn [state] (swap! calls inc) state))]
     (is (= :descriptor-states-mismatch (reason-of #(writ/type-state-machine (assoc plan :states #{:low})))))
     (is (= :max-steps-mismatch (reason-of #(writ/type-state-machine (assoc plan :max-steps 4)))))
+    (testing "a depth beyond what a state machine runs is refused when compiling"
+      (is (= :invalid-max-steps
+             (reason-of #(writ/type-state-machine
+                          (-> plan (assoc :max-steps 1000001)
+                              (assoc-in [:descriptor :graphs 0 :testing :depth] 1000001)))))))
     (is (= :unsupported-version (reason-of #(writ/type-state-machine (assoc plan :writ/state-graph-explorer-plan 4)))))
     (is (= :duplicate-rule-operations
            (reason-of #(writ/type-state-machine
@@ -314,6 +319,11 @@
               Right {:kind :data :parameters [] :constructors [{:tag :ToLeft :fields [Left]}]}}
             :recursive-record-or-unsupported-type-form]
            ['Never '{Never {:kind :data :parameters [] :constructors []}} :uninhabited-data]
+           ['(Vec) {} nil]
+           ['(List Int String) {} nil]
+           ['(Opt Int Int) {} nil]
+           ['(Set) {} nil]
+           ['(Map Keyword) {} nil]
            ['First '{First {:kind :refinement :base Second :generate {:kind :base}}
                      Second {:kind :refinement :base First :generate {:kind :base}}}
             :recursive-record-or-unsupported-type-form]]]
@@ -322,9 +332,11 @@
                   'law [{:name 'value :type type}] :unconditional types
                   (constantly {:result :pass :path :unconditional}))
             data (ex-data (caught #(writ/law-properties plan {})))]
-        (is (= :unsupported-automatic-generator (:reason data)))
-        (is (= limitation (:limitation data)))
-        (is (= :supply-input-generator (:remedy data)))))))
+        (if limitation
+          (do (is (= :unsupported-automatic-generator (:reason data)))
+              (is (= limitation (:limitation data)))
+              (is (= :supply-input-generator (:remedy data))))
+          (is (= :missing-input-generator (:reason data)) "a malformed form derives nothing"))))))
 
 (defn writ-v3-validates-refinement-descriptors-before-execution []
   (let [valid (:generate f/prio-refinement)]
