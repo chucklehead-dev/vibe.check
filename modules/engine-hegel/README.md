@@ -10,7 +10,7 @@ vibe.check and on jolt-hegel, and jolt-hegel does not depend on vibe.check.
 ;; deps.edn
 {:deps {io.github.chucklehead-dev/vibe.check.engine-hegel
         {:git/url "https://github.com/chucklehead-dev/vibe.check.git"
-         :git/sha "..."
+         :git/tag "v0.1.0" :git/sha "<the tag's commit>"
          :deps/root "modules/engine-hegel"}}}
 ```
 

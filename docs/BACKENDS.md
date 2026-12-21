@@ -30,7 +30,7 @@ Cells show the capabilities that a module's CI qualifies through the
 conformance suite. "Planned" and "not qualified" mean the suite has not run
 there.
 
-| Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb) | test.check: ClojureScript (nbb) | hegel-clj: JVM (CI: Linux amd64) |
+| Capability | test.check: bb, Jolt, JVM | jolt-hegel: bb, Jolt, JVM | jolt-hegel: ClojureCLR, jank | jolt-hegel: ClojureScript (nbb) | test.check: ClojureScript (nbb, shadow-cljs) | hegel-clj: JVM (CI: Linux amd64) |
 | --- | --- | --- | --- | --- | --- | --- |
 | generated bindings, `assume!` | yes | yes | not qualified | yes | yes | yes |
 | `:shrinking` | yes | yes (Hegel native) | not qualified | yes (Hegel native) | yes | yes (Hegel native) |

@@ -38,7 +38,7 @@ bundled platforms are expected to work but have not been run here.
 ;; deps.edn
 {:deps {io.github.chucklehead-dev/vibe.check.engine-hegel-clj
         {:git/url "https://github.com/chucklehead-dev/vibe.check.git"
-         :git/sha "..."
+         :git/tag "v0.1.0" :git/sha "<the tag's commit>"
          :deps/root "modules/engine-hegel-clj"}}}
 ```
 

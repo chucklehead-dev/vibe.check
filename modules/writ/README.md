@@ -16,7 +16,7 @@ every result's `:provenance` names what it does not check.
 ```clojure
 {:deps {io.github.chucklehead-dev/vibe.check.writ
         {:git/url "https://github.com/chucklehead-dev/vibe.check.git"
-         :git/sha "..."
+         :git/tag "v0.1.0" :git/sha "<the tag's commit>"
          :deps/root "modules/writ"}}}
 ```
 

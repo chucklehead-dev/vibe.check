@@ -10,7 +10,7 @@ declares them is refused at preflight, and an undeclared call ends the run as
 ```clojure
 {:deps {io.github.chucklehead-dev/vibe.check.engine-test-check
         {:git/url "https://github.com/chucklehead-dev/vibe.check.git"
-         :git/sha "..."
+         :git/tag "v0.1.0" :git/sha "<the tag's commit>"
          :deps/root "modules/engine-test-check"}}}
 ```
 
