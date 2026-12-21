@@ -562,7 +562,7 @@ attempt budget (`:max-discard-ratio`) in `modules/engine-test-check`, and Hegel'
 
 ## Deliberately out of scope
 
-The portable engine, value pools and concurrent state machines, Malli and Writ adapters, the
+The portable engine, value pools and concurrent state machines, the
 test.check compatibility façade, test.check native (seed) replay and test.check
 support for events and observations are deferred until the two engines have
 settled this contract. Per-engine options such as seed and size have no shared

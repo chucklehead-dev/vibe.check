@@ -73,6 +73,7 @@ Integrations are modules too, and depend on no engine:
 | Integration | Module | Depends on |
 | --- | --- | --- |
 | Malli schemas as generators (`vibe.check.malli`) | [`modules/malli`](modules/malli) | `metosin/malli` |
+| Writ laws, state graphs and behaviour plans (`vibe.check.writ`) | [`modules/writ`](modules/writ) | nothing beyond vibe.check (Writ hands over data) |
 
 See [backends](docs/BACKENDS.md) for the capability matrix by engine and host.
 
@@ -84,7 +85,8 @@ state machines, run reporting, and a conformance suite that every engine adapter
 Babashka, Jolt, JVM Clojure, nbb (ClojureScript on Node, with the test.check and jolt-hegel
 engines; there, `check-async` runs properties whose bodies return promises) and
 ClojureScript compiled by shadow-cljs for Node (with the test.check engine), and
-[`modules/malli`](modules/malli) turns Malli schemas into generators for every engine. See
+[`modules/malli`](modules/malli) turns Malli schemas into generators for every engine, and
+[`modules/writ`](modules/writ) checks Writ specs on every engine. See
 [the contract](docs/CONTRACT.md) and
 [how vibe.check relates to jolt-hegel](docs/ROADMAP.md).
 
