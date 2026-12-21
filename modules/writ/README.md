@@ -16,9 +16,12 @@ every result's `:provenance` names what it does not check.
 ```clojure
 {:deps {io.github.chucklehead-dev/vibe.check.writ
         {:git/url "https://github.com/chucklehead-dev/vibe.check.git"
-         :git/sha "..."
+         :git/tag "v0.1.0"
          :deps/root "modules/writ"}}}
 ```
+
+Run `clojure -X:deps git-resolve-tags` to add the tag's `:git/sha` (see
+[installation](../../README.md#installation)).
 
 ## What it offers
 

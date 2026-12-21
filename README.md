@@ -3,8 +3,8 @@
 One property-testing interface for the Clojure family, with many backends.
 Properties, generators and results are written once against vibe.check, and
 each backend runs them with whatever it can do on its host: test.check,
-jolt-hegel (Hegel on Jolt, Babashka, JVM and later jank, ClojureCLR and
-ClojureScript), and hegel-clj on the JVM. Backends differ in features,
+jolt-hegel (Hegel on Babashka, Jolt, the JVM and ClojureScript on Node, with
+jank and ClojureCLR to follow), and hegel-clj on the JVM. Backends differ in features,
 and each one reports its capabilities, so a property that needs something a
 backend lacks is refused clearly instead of failing.
 
@@ -77,17 +77,39 @@ Integrations are modules too, and depend on no engine:
 
 See [backends](docs/BACKENDS.md) for the capability matrix by engine and host.
 
+## Installation
+
+vibe.check is used as a Git dependency. The core and each module are
+separate dependencies in this one repository; use the same release tag (see
+[the changelog](CHANGELOG.md)) for all of them:
+
+```clojure
+{:deps {io.github.chucklehead-dev/vibe.check
+        {:git/url "https://github.com/chucklehead-dev/vibe.check.git"
+         :git/tag "v0.1.0"}
+        io.github.chucklehead-dev/vibe.check.engine-test-check
+        {:git/url "https://github.com/chucklehead-dev/vibe.check.git"
+         :git/tag "v0.1.0"
+         :deps/root "modules/engine-test-check"}}}
+```
+
+The Clojure CLI also needs each tag's commit as `:git/sha`: run
+`clojure -X:deps git-resolve-tags` once to add it to your `deps.edn`.
+Each module's README gives its coordinate and any setup it needs (the Hegel
+engine installs libhegel; hegel-clj needs Java 22 or later).
+
 ## Status
 
-v0.1 in progress: generators, properties, results, portable and native replay,
+v0.1: generators, properties, results, portable and native replay,
 `clojure.test` integration (`check!`, `defspec`), trace and history checks,
-state machines, run reporting, and a conformance suite that every engine adapter runs. Runs on
-Babashka, Jolt, JVM Clojure, nbb (ClojureScript on Node, with the test.check and jolt-hegel
-engines; there, `check-async` runs properties whose bodies return promises) and
-ClojureScript compiled by shadow-cljs for Node (with the test.check engine), and
-[`modules/malli`](modules/malli) turns Malli schemas into generators for every engine, and
-[`modules/writ`](modules/writ) checks Writ specs on every engine. See
-[the contract](docs/CONTRACT.md) and
+state machines, run reporting, and a conformance suite that every engine
+adapter runs. It runs on Babashka, Jolt, JVM Clojure, nbb (ClojureScript on
+Node, with the test.check and jolt-hegel engines, where `check-async` runs
+properties whose bodies return promises) and ClojureScript compiled by
+shadow-cljs for Node (with the test.check engine).
+[`modules/malli`](modules/malli) turns Malli schemas into generators and
+[`modules/writ`](modules/writ) checks Writ specs, both on every engine. See
+[the changelog](CHANGELOG.md), [the contract](docs/CONTRACT.md) and
 [how vibe.check relates to jolt-hegel](docs/ROADMAP.md).
 
 ## Development
@@ -100,7 +122,12 @@ clojure -M:test
 cd modules/engine-test-check && bb test                 # test.check engine
 cd modules/engine-hegel && bb setup-native && bb test   # Hegel engine
 cd modules/engine-hegel-clj && clojure -M:test          # hegel-clj engine (JVM)
+cd modules/malli && bb test                             # Malli integration
+cd modules/writ && bb test                              # Writ integration
 ```
+
+Each module's README lists its other hosts and engines, and `test/nbb` and
+`test/shadow` hold the ClojureScript runners.
 
 ## License
 

@@ -10,9 +10,12 @@ vibe.check and on jolt-hegel, and jolt-hegel does not depend on vibe.check.
 ;; deps.edn
 {:deps {io.github.chucklehead-dev/vibe.check.engine-hegel
         {:git/url "https://github.com/chucklehead-dev/vibe.check.git"
-         :git/sha "..."
+         :git/tag "v0.1.0"
          :deps/root "modules/engine-hegel"}}}
 ```
+
+Run `clojure -X:deps git-resolve-tags` to add the tag's `:git/sha` (see
+[installation](../../README.md#installation)).
 
 ```clojure
 (require '[vibe.check :as check]
