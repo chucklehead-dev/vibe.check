@@ -38,9 +38,12 @@ bundled platforms are expected to work but have not been run here.
 ;; deps.edn
 {:deps {io.github.chucklehead-dev/vibe.check.engine-hegel-clj
         {:git/url "https://github.com/chucklehead-dev/vibe.check.git"
-         :git/sha "..."
+         :git/tag "v0.1.0"
          :deps/root "modules/engine-hegel-clj"}}}
 ```
+
+Run `clojure -X:deps git-resolve-tags` to add the tag's `:git/sha` (see
+[installation](../../README.md#installation)).
 
 ```clojure
 (require '[vibe.check :as check]

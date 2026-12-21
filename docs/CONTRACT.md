@@ -194,7 +194,8 @@ it expands. Hosts:
 | Jolt | same | qualified in CI |
 | ClojureCLR | `resolve` exists; same code path | expected, not qualified |
 | jank | `resolve` and var metadata exist | not yet checked |
-| ClojureScript | macros run in Clojure and cannot see cljs vars; needs `cljs.analyzer.api/resolve` | not supported: inference yields `#{}`, the runtime backstop applies |
+| nbb (SCI) | `resolve` in the compiling namespace | qualified in CI |
+| compiled ClojureScript (shadow-cljs) | macros run in Clojure on the JVM and resolve cljs vars through `cljs.analyzer.api/resolve`; `infer-requires` called at run time finds nothing | qualified in CI |
 
 ## Results
 
@@ -562,8 +563,7 @@ attempt budget (`:max-discard-ratio`) in `modules/engine-test-check`, and Hegel'
 
 ## Deliberately out of scope
 
-The portable engine, value pools and concurrent state machines, Malli and Writ adapters, the
+The portable engine, value pools and concurrent state machines, the
 test.check compatibility façade, test.check native (seed) replay and test.check
-support for events and observations are deferred until the two engines have
-settled this contract. Per-engine options such as seed and size have no shared
+support for events and observations are not part of v0.1. Per-engine options such as seed and size have no shared
 meaning yet.

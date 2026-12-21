@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # libhegel installs here, so that .github/actions/cache-libhegel can keep it.
+  HEGEL_CACHE_DIR: ${{ github.workspace }}/.hegel-lib
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -24,7 +28,7 @@ jobs:
       - uses: DeLaGuardo/setup-clojure@13.7.0
         with:
           clj-kondo: latest
-      - run: clj-kondo --fail-level warning --lint src test modules/engine-test-check/src modules/engine-test-check/test modules/engine-hegel/src modules/engine-hegel/test modules/engine-hegel-clj/src modules/engine-hegel-clj/test modules/malli/src modules/malli/test
+      - run: clj-kondo --fail-level warning --lint src test modules/engine-test-check/src modules/engine-test-check/test modules/engine-hegel/src modules/engine-hegel/test modules/engine-hegel-clj/src modules/engine-hegel-clj/test modules/malli/src modules/malli/test modules/writ/src modules/writ/test
 
   core:
     name: core / ${{ matrix.host }}
@@ -38,6 +42,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/cache-deps
+        with:
+          lane: core-${{ matrix.host }}
       - name: Install Babashka 1.13.230
         if: matrix.host == 'babashka'
         run: |
@@ -90,6 +97,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/cache-deps
+        with:
+          lane: engine-test-check-${{ matrix.host }}
       - name: Install Babashka 1.13.230
         if: matrix.host == 'babashka'
         working-directory: .
@@ -144,6 +154,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/cache-deps
+        with:
+          lane: engine-hegel-${{ matrix.host }}
+      - uses: ./.github/actions/cache-libhegel
       - name: Install Babashka 1.13.230
         if: matrix.host == 'babashka'
         working-directory: .
@@ -196,6 +210,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/cache-deps
+        with:
+          lane: engine-hegel-clj
       # hegel-java needs the Foreign Function and Memory API (Java 22+).
       - uses: actions/setup-java@v4
         with:
@@ -207,25 +224,38 @@ jobs:
       - name: Test (JVM)
         run: clojure -M:test
 
-  malli:
-    name: Malli / ${{ matrix.engine }} / ${{ matrix.host }}
+  # Integration modules: each runs its suite on every engine and host.
+  integrations:
+    name: ${{ matrix.module.name }} / ${{ matrix.engine }} / ${{ matrix.host }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
+        module:
+          - {name: Malli, directory: modules/malli, lane: malli}
+          - {name: Writ, directory: modules/writ, lane: writ}
         host: [babashka, jolt, jvm]
         engine: [test.check, Hegel]
         include:
-          - host: jvm
+          - module: {name: Malli, directory: modules/malli, lane: malli}
+            host: jvm
+            engine: hegel-clj
+          - module: {name: Writ, directory: modules/writ, lane: writ}
+            host: jvm
             engine: hegel-clj
     defaults:
       run:
-        working-directory: modules/malli
+        working-directory: ${{ matrix.module.directory }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/cache-deps
+        with:
+          lane: ${{ matrix.module.lane }}-${{ matrix.host }}-${{ matrix.engine }}
+      - uses: ./.github/actions/cache-libhegel
+        if: matrix.engine == 'Hegel'
       - name: Install Babashka 1.13.230
         if: matrix.host == 'babashka'
         working-directory: .
@@ -296,6 +326,8 @@ jobs:
             directory: modules/engine-test-check/test/nbb
           - suite: Malli
             directory: modules/malli/test/nbb
+          - suite: Writ
+            directory: modules/writ/test/nbb
     defaults:
       run:
         working-directory: ${{ matrix.directory }}
@@ -304,29 +336,52 @@ jobs:
         with:
           persist-credentials: false
       # nbb loads source from a checkout, so fetch jolt-hegel at the commit that
-      # the Hegel module's deps.edn pins.
+      # the Hegel module's deps.edn pins. Keep the checkout between runs;
+      # check_jolt_hegel.mjs still checks its commit before the suite runs.
+      - name: Cache jolt-hegel source
+        if: matrix.suite == 'Hegel engine' || matrix.suite == 'Malli' || matrix.suite == 'Writ'
+        uses: actions/cache@v4
+        with:
+          path: ~/jolt-hegel-src
+          key: jolt-hegel-src-${{ hashFiles('modules/engine-hegel/deps.edn') }}
       - name: Check out jolt-hegel at the pinned commit
-        if: matrix.suite == 'Hegel engine' || matrix.suite == 'Malli'
+        if: matrix.suite == 'Hegel engine' || matrix.suite == 'Malli' || matrix.suite == 'Writ'
         working-directory: .
         run: |
           set -euo pipefail
           sha=$(grep -A2 'io.github.chucklehead-dev/jolt-hegel' modules/engine-hegel/deps.edn | grep -o '[0-9a-f]\{40\}')
-          git init -q "$RUNNER_TEMP/jolt-hegel"
-          git -C "$RUNNER_TEMP/jolt-hegel" fetch -q --depth 1 https://github.com/chucklehead-dev/jolt-hegel.git "$sha"
-          git -C "$RUNNER_TEMP/jolt-hegel" checkout -q FETCH_HEAD
-          echo "JOLT_HEGEL=$RUNNER_TEMP/jolt-hegel" >> "$GITHUB_ENV"
+          dir="$HOME/jolt-hegel-src"
+          if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "$sha" ]; then
+            rm -rf "$dir"
+            git init -q "$dir"
+            git -C "$dir" fetch -q --depth 1 https://github.com/chucklehead-dev/jolt-hegel.git "$sha"
+            git -C "$dir" checkout -q FETCH_HEAD
+          fi
+          echo "JOLT_HEGEL=$dir" >> "$GITHUB_ENV"
+      # Keep npm's download cache, keyed on this suite's package-lock.json.
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: ${{ matrix.directory }}/package-lock.json
       # The test.check module's tests load test.check from source; keep the
       # checkout of the pinned commit between runs (fetch_test_check.mjs
       # verifies the commit and refetches on a mismatch).
       - name: Cache test.check source
-        if: matrix.suite == 'test.check engine' || matrix.suite == 'Malli'
+        if: matrix.suite == 'test.check engine' || matrix.suite == 'Malli' || matrix.suite == 'Writ'
         uses: actions/cache@v4
         with:
           path: modules/engine-test-check/test/nbb/.test.check
           key: test.check-${{ hashFiles('modules/engine-test-check/test/nbb/fetch_test_check.mjs') }}
+      # nbb has no Maven resolver, so the Malli suite loads Malli and dynaload
+      # from source (fetch_malli.mjs checks the commits and refetches on a
+      # mismatch).
+      - name: Cache Malli source
+        if: matrix.suite == 'Malli'
+        uses: actions/cache@v4
+        with:
+          path: modules/malli/test/nbb/.malli
+          key: malli-src-${{ hashFiles('modules/malli/test/nbb/fetch_malli.mjs') }}
       - run: npm ci
       - run: npm test
 
