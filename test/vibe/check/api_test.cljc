@@ -35,6 +35,9 @@
     (testing "per-call options win"
       (is (= 30 (get-in (check/check {:trials 30} p) [:counts :requested]))))))
 
+(deftest a-nil-seed-means-no-seed-on-every-host
+  (is (= :pass (:status (check/check {:engine stub :seed nil} p)))))
+
 (deftest there-is-no-default-engine
   (is (= ::check/no-engine
          (:type (ex-data (try (check/check p)

@@ -29,8 +29,9 @@
              (map second pairs)))}))
 
 (defn try-catch-all
-  "Expose the portable catch binding as an ordinary catch."
-  [{:keys [node]}]
+  "Expose the portable catch binding as an ordinary catch of the language's
+  broadest type."
+  [{:keys [node lang]}]
   (let [[_ try-form binding & catch-forms] (:children node)]
     {:node
      (api/list-node
@@ -38,7 +39,7 @@
        try-form
        (api/list-node
         (list* (api/token-node 'catch)
-               (api/token-node 'Throwable)
+               (if (= :cljs lang) (api/keyword-node :default) (api/token-node 'Throwable))
                binding
                catch-forms))])}))
 

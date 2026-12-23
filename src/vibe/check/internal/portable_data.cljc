@@ -168,9 +168,12 @@
   iteration order, which does not change the size."
   [value limits invalid!]
   (validate! value limits invalid!)
+  ;; `pending` is a stack: a list, never a lazy concatenation, which would nest
+  ;; once per collection and overflow the stack within :max-nodes.
   (loop [pending (list [:value value]) fragments [] length 0]
     (if-let [[kind value] (first pending)]
-      (let [pending (next pending)]
+      (let [pending (rest pending)
+            push (fn [items] (into pending (rseq items)))]
         (cond
           (= kind :text)
           (let [length (+ length (text-size value))]
@@ -179,19 +182,20 @@
             (recur pending (conj fragments value) length))
 
           (map? value)
-          (recur (concat [[:text "{"]]
-                         (mapcat (fn [[k v]]
-                                   [[:value k] [:text " "]
-                                    [:value v] [:text " "]]) value)
-                         [[:text "}"]] pending)
+          (recur (push (-> [[:text "{"]]
+                           (into (mapcat (fn [[k v]]
+                                           [[:value k] [:text " "]
+                                            [:value v] [:text " "]]))
+                                 value)
+                           (conj [:text "}"])))
                  fragments length)
 
           (vector? value)
-          (recur (concat [[:text "["]]
-                         (mapcat (fn [v] [[:value v] [:text " "]]) value)
-                         [[:text "]"]] pending)
+          (recur (push (-> [[:text "["]]
+                           (into (mapcat (fn [v] [[:value v] [:text " "]])) value)
+                           (conj [:text "]"])))
                  fragments length)
 
           :else
-          (recur (cons [:text (scalar-text value)] pending) fragments length)))
+          (recur (conj pending [:text (scalar-text value)]) fragments length)))
       (str/join fragments))))

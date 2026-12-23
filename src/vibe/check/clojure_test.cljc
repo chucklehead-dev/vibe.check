@@ -177,16 +177,21 @@
                                    {:options x})))
 
 (defn run-spec
-  "Run a defspec without reporting. Public for `defspec` expansions."
+  "Run a defspec and return the run result, reporting it only when `overrides`
+  has ::report, the location for its events. Public for `defspec` expansions:
+  running and reporting here lets one evaluation of `options` serve both."
   [options prop overrides]
-  (run (merge (spec-options options) (spec-options overrides)) prop))
+  (let [overrides (spec-options overrides)
+        where (::report overrides)
+        opts (merge (spec-options options) (dissoc overrides ::report))
+        result (run opts prop)]
+    (when where (report! (merge where opts) result))
+    result))
 
 (defn- defspec-form [where name options prop]
   `(defn ~(vary-meta name assoc
                       ::defspec true
-                      :test `(fn []
-                               (report! (merge ~where (spec-options ~options))
-                                        (~name))))
+                      :test `(fn [] (~name {::report ~where})))
      ([] (run-spec ~options ~prop nil))
      ([overrides#] (run-spec ~options ~prop overrides#))))
 

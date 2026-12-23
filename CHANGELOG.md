@@ -6,6 +6,26 @@
   with shadow-cljs. The Hegel engine is now qualified on ClojureScript
   compiled by shadow-cljs for Node, unoptimized and with `:advanced`, on
   Linux, macOS and Windows, and `qualified-hosts` includes `:cljs`.
+- `gen/vector` and `gen/set` no longer drop options they don't know: a typo
+  such as `{:size 3}` is a compile error, as it is for the other generators.
+- `just` and `elements` accept any value. A character, UUID, instant, regex or
+  host object used to make `check` throw while computing the fingerprint.
+  Existing fingerprints are unchanged.
+- A `recursive` branch is validated and compiled before the run on every
+  engine. test.check and hegel-clj could find a broken one mid-run, or miss it.
+- The test.check engine stops generating once the requested trials have
+  passed, so an unused input can no longer end a passing run as `:error` or
+  `:exhausted`.
+- `{:seed nil}` means no seed on JavaScript hosts too.
+- `defspec` evaluates its options once per run.
+- Portable replay treats `ex-info` as the same exception type on every host.
+- Encoding a journal or history with thousands of small collections no longer
+  takes quadratic time or overflows the stack.
+- A journal's `:max-entries` defaults to the machine's `:max-steps`, between 64
+  and 256.
+- The hegel-clj engine offers `:native-replay` only when hegel-clj and
+  hegel-java record their versions, which they don't when loaded from source.
+- The exported clj-kondo hook for `try-catch-all` also lints ClojureScript.
 
 ## v0.1.0
 

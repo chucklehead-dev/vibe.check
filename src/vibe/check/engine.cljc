@@ -137,7 +137,7 @@
   #?(:cljs
      ;; A JavaScript number is exact only to 2^53; a larger seed would be
      ;; rounded and silently draw what another seed draws on other hosts.
-     (when (and (contains? opts :seed) (not (js/Number.isSafeInteger (:seed opts))))
+     (when (and (some? (:seed opts)) (not (js/Number.isSafeInteger (:seed opts))))
        (throw (ex-info "a :seed on a JavaScript host must be an integer within ±(2^53-1)"
                        {:type ::invalid-seed :seed (:seed opts)})))
      :default opts))

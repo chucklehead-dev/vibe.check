@@ -13,8 +13,12 @@
 (def identity-version 1)
 
 (defn canonical-text
-  "Deterministic text for plain data: map entries and set members are sorted by
-  their own canonical text, so the result does not depend on host hash order."
+  "Deterministic text for a value: map entries and set members are sorted by
+  their own canonical text, so the result does not depend on host hash order.
+  A character is written as a one-character string, which is what it is on
+  ClojureScript, and an instant as its milliseconds. A value with no portable
+  text (a function, a regex, a host object) is written as a placeholder, so
+  two of them are not told apart."
   [x]
   (cond
     (map? x) (str "{" (str/join " " (sort (map (fn [[k v]] (str (canonical-text k) " " (canonical-text v))) x))) "}")
@@ -22,8 +26,12 @@
     (vector? x) (str "[" (str/join " " (map canonical-text x)) "]")
     (sequential? x) (str "(" (str/join " " (map canonical-text x)) ")")
     (string? x) (pr-str x)
+    (char? x) (pr-str (str x))
     (or (keyword? x) (symbol? x) (number? x) (boolean? x) (nil? x)) (pr-str x)
-    :else (throw (ex-info "value has no canonical text" {:type ::uncanonical :value (pr-str x)}))))
+    (uuid? x) (str "#uuid " (pr-str (str x)))
+    (inst? x) (str "#inst " (inst-ms x))
+    (fn? x) ":vibe.check/fn"
+    :else ":vibe.check/opaque"))
 
 (defn fingerprint-input
   [{:keys [bindings requires]}]

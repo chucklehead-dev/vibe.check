@@ -3,7 +3,7 @@
   (:require [clojure.test :as t :refer [deftest is]]
             [vibe.check :as check]
             [vibe.check.conformance.corpus :as corpus]
-            #?(:cljs [vibe.check.gen :as gen])
+            [vibe.check.gen :as gen]
             [vibe.check.engine.test-check :as test-check]
             [vibe.check.property :as p]
             [vibe.check.result :as r]))
@@ -25,6 +25,20 @@
   (let [result (check/check {:engine test-check/engine :trials 100 :seed 7}
                             (p/property {:id "tc/no-inputs" :bindings []} (fn [_] true)))]
     (is (= :trials (:completion result)))))
+
+(deftest a-run-stops-generating-once-enough-trials-passed
+  (let [draws (atom 0)
+        counted (gen/fmap (fn [v]
+                            ;; A draw past the request must never happen, so a
+                            ;; generator that breaks there cannot matter.
+                            (when (> (swap! draws inc) 20) (throw (ex-info "unused input" {})))
+                            v)
+                          (gen/integer 0 9))
+        result (check/check {:engine test-check/engine :trials 20 :seed 7}
+                            (p/for-all {:id "tc/stops"} [x counted] (<= 0 x 9)))]
+    (is (= :pass (:status result)))
+    (is (= {:requested 20 :trials 20 :passed 20 :discarded 0} (:counts result)))
+    (is (= 20 @draws))))
 
 (deftest test-check-capabilities
   (is (= #?(:cljs #{:assume :shrinking :portable-replay :async-trial}

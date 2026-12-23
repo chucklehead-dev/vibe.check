@@ -1,0 +1,26 @@
+name: Check out jolt-hegel
+description: >-
+  Check out jolt-hegel at the commit modules/engine-hegel/deps.edn pins, for
+  hosts that load it from source, and export its path as JOLT_HEGEL. The
+  checkout is kept between runs, and refetched when it is not at that commit.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/jolt-hegel
+        key: jolt-hegel-src-${{ runner.os }}-${{ hashFiles('modules/engine-hegel/deps.edn') }}
+    - shell: bash
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        sha=$(grep -A2 'io.github.chucklehead-dev/jolt-hegel' modules/engine-hegel/deps.edn | grep -o '[0-9a-f]\{40\}')
+        # Not under $HOME: on Windows that is a path only Git Bash understands.
+        dir="$RUNNER_TEMP/jolt-hegel"
+        if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "$sha" ]; then
+          rm -rf "$dir"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/chucklehead-dev/jolt-hegel.git "$sha"
+          git -C "$dir" checkout -q FETCH_HEAD
+        fi
+        echo "JOLT_HEGEL=$dir" >> "$GITHUB_ENV"
