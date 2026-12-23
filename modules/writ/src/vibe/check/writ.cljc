@@ -1015,11 +1015,11 @@
      :execute (:execute opts)
      :teardown (get opts :teardown (fn [_] nil))}))
 
-(defn- add-suppressed! [primary cleanup]
-  ;; Diagnostic only: never let a host without addSuppressed hide the
-  ;; semantic failure.
-  #?(:cljs nil
-     :default (host/try-catch-all (.addSuppressed ^Throwable primary ^Throwable cleanup) _ nil)))
+;; Diagnostic only: never let a host without addSuppressed hide the semantic
+;; failure.
+#?(:cljs (defn- add-suppressed! [_primary _cleanup] nil)
+   :default (defn- add-suppressed! [primary cleanup]
+              (host/try-catch-all (.addSuppressed ^Throwable primary ^Throwable cleanup) _ nil)))
 
 (defn- behaviour-body [plan {:keys [setup execute teardown]}]
   (fn [{:keys [input]}]

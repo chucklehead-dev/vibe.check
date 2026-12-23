@@ -1,5 +1,1 @@
-{:cljc {:features #{:clj}}
- ;; .cljc is linted for :clj only, so ClojureScript-only vars look unresolved
- ;; from .cljs files.
- :linters {:unresolved-var {:exclude [vibe.check/check-async]}}
- :config-paths ["../resources/clj-kondo.exports/io.github.chucklehead-dev/vibe.check"]}
+{:config-paths ["../resources/clj-kondo.exports/io.github.chucklehead-dev/vibe.check"]}

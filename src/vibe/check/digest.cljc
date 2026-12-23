@@ -19,14 +19,14 @@
 (def ^:private h0
   [0x6a09e667 0xbb67ae85 0x3c6ef372 0xa54ff53a 0x510e527f 0x9b05688c 0x1f83d9ab 0x5be0cd19])
 
-(def ^:private mask 0xffffffff)
+(def ^:private mask32 0xffffffff)
 
 ;; JavaScript bit operations act on signed 32-bit integers, so on
 ;; ClojureScript words are brought back to unsigned with >>> 0, and right
 ;; shifts are unsigned. Elsewhere words live in 64-bit integers.
 (defn- u32 [x]
   #?(:cljs (unsigned-bit-shift-right x 0)
-     :default (bit-and x mask)))
+     :default (bit-and x mask32)))
 
 (defn- shr [x n]
   #?(:cljs (unsigned-bit-shift-right x n)
@@ -37,7 +37,7 @@
 (defn- rotr [x n]
   (u32 (bit-or (shr x n) (bit-shift-left x (- 32 n)))))
 
-(defn- not32 [x] (bit-xor x mask))
+(defn- not32 [x] (bit-xor x mask32))
 
 (defn- invalid! [reason]
   (throw (ex-info "digest input must be valid Unicode text"
