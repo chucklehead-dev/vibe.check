@@ -1,0 +1,16 @@
+name: Set up Jolt
+description: Install the pinned Jolt release for Linux x86_64 and put it on the PATH.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: 0.8.35
+        SHA256: 774b9df94720c9949cd8c3a4587c620b8d18098df4c29ff9a61dbb41f49e620f
+      run: |
+        set -euo pipefail
+        curl --retry 3 -fsSL -o "$RUNNER_TEMP/jolt.tgz" \
+          "https://github.com/jolt-lang/jolt/releases/download/v$VERSION/jolt-v$VERSION-x86_64-linux.tar.gz"
+        echo "$SHA256  $RUNNER_TEMP/jolt.tgz" | sha256sum -c -
+        mkdir -p "$RUNNER_TEMP/jolt" && tar -xzf "$RUNNER_TEMP/jolt.tgz" -C "$RUNNER_TEMP/jolt" --strip-components=1
+        echo "$RUNNER_TEMP/jolt" >> "$GITHUB_PATH"

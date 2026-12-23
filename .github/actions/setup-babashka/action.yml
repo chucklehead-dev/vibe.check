@@ -1,0 +1,16 @@
+name: Set up Babashka
+description: Install the pinned Babashka release for Linux x86_64 and put it on the PATH.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: 1.13.230
+        SHA256: 590a131ec3456c2313ebcb5ae2ee6836ca1f01f481da08320cd8c8f46d3644f9
+      run: |
+        set -euo pipefail
+        curl --retry 3 -fsSL -o "$RUNNER_TEMP/bb.tgz" \
+          "https://github.com/babashka/babashka/releases/download/v$VERSION/babashka-$VERSION-linux-amd64.tar.gz"
+        echo "$SHA256  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
+        mkdir -p "$RUNNER_TEMP/bb" && tar -xzf "$RUNNER_TEMP/bb.tgz" -C "$RUNNER_TEMP/bb"
+        echo "$RUNNER_TEMP/bb" >> "$GITHUB_PATH"

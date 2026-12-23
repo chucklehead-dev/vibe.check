@@ -45,24 +45,10 @@ jobs:
       - uses: ./.github/actions/cache-deps
         with:
           lane: core-${{ matrix.host }}
-      - name: Install Babashka 1.13.230
+      - uses: ./.github/actions/setup-babashka
         if: matrix.host == 'babashka'
-        run: |
-          set -euo pipefail
-          curl --retry 3 -fsSL -o "$RUNNER_TEMP/bb.tgz" \
-            https://github.com/babashka/babashka/releases/download/v1.13.230/babashka-1.13.230-linux-amd64.tar.gz
-          echo "590a131ec3456c2313ebcb5ae2ee6836ca1f01f481da08320cd8c8f46d3644f9  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bb" && tar -xzf "$RUNNER_TEMP/bb.tgz" -C "$RUNNER_TEMP/bb"
-          echo "$RUNNER_TEMP/bb" >> "$GITHUB_PATH"
-      - name: Install Jolt 0.8.35
+      - uses: ./.github/actions/setup-jolt
         if: matrix.host == 'jolt'
-        run: |
-          set -euo pipefail
-          curl --retry 3 -fsSL -o "$RUNNER_TEMP/jolt.tgz" \
-            https://github.com/jolt-lang/jolt/releases/download/v0.8.35/jolt-v0.8.35-x86_64-linux.tar.gz
-          echo "774b9df94720c9949cd8c3a4587c620b8d18098df4c29ff9a61dbb41f49e620f  $RUNNER_TEMP/jolt.tgz" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/jolt" && tar -xzf "$RUNNER_TEMP/jolt.tgz" -C "$RUNNER_TEMP/jolt" --strip-components=1
-          echo "$RUNNER_TEMP/jolt" >> "$GITHUB_PATH"
       - uses: actions/setup-java@v4
         if: matrix.host == 'jvm'
         with:
@@ -100,26 +86,10 @@ jobs:
       - uses: ./.github/actions/cache-deps
         with:
           lane: engine-test-check-${{ matrix.host }}
-      - name: Install Babashka 1.13.230
+      - uses: ./.github/actions/setup-babashka
         if: matrix.host == 'babashka'
-        working-directory: .
-        run: |
-          set -euo pipefail
-          curl --retry 3 -fsSL -o "$RUNNER_TEMP/bb.tgz" \
-            https://github.com/babashka/babashka/releases/download/v1.13.230/babashka-1.13.230-linux-amd64.tar.gz
-          echo "590a131ec3456c2313ebcb5ae2ee6836ca1f01f481da08320cd8c8f46d3644f9  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bb" && tar -xzf "$RUNNER_TEMP/bb.tgz" -C "$RUNNER_TEMP/bb"
-          echo "$RUNNER_TEMP/bb" >> "$GITHUB_PATH"
-      - name: Install Jolt 0.8.35
+      - uses: ./.github/actions/setup-jolt
         if: matrix.host == 'jolt'
-        working-directory: .
-        run: |
-          set -euo pipefail
-          curl --retry 3 -fsSL -o "$RUNNER_TEMP/jolt.tgz" \
-            https://github.com/jolt-lang/jolt/releases/download/v0.8.35/jolt-v0.8.35-x86_64-linux.tar.gz
-          echo "774b9df94720c9949cd8c3a4587c620b8d18098df4c29ff9a61dbb41f49e620f  $RUNNER_TEMP/jolt.tgz" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/jolt" && tar -xzf "$RUNNER_TEMP/jolt.tgz" -C "$RUNNER_TEMP/jolt" --strip-components=1
-          echo "$RUNNER_TEMP/jolt" >> "$GITHUB_PATH"
       - uses: actions/setup-java@v4
         if: matrix.host == 'jvm'
         with:
@@ -158,26 +128,10 @@ jobs:
         with:
           lane: engine-hegel-${{ matrix.host }}
       - uses: ./.github/actions/cache-libhegel
-      - name: Install Babashka 1.13.230
+      - uses: ./.github/actions/setup-babashka
         if: matrix.host == 'babashka'
-        working-directory: .
-        run: |
-          set -euo pipefail
-          curl --retry 3 -fsSL -o "$RUNNER_TEMP/bb.tgz" \
-            https://github.com/babashka/babashka/releases/download/v1.13.230/babashka-1.13.230-linux-amd64.tar.gz
-          echo "590a131ec3456c2313ebcb5ae2ee6836ca1f01f481da08320cd8c8f46d3644f9  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bb" && tar -xzf "$RUNNER_TEMP/bb.tgz" -C "$RUNNER_TEMP/bb"
-          echo "$RUNNER_TEMP/bb" >> "$GITHUB_PATH"
-      - name: Install Jolt 0.8.35
+      - uses: ./.github/actions/setup-jolt
         if: matrix.host == 'jolt'
-        working-directory: .
-        run: |
-          set -euo pipefail
-          curl --retry 3 -fsSL -o "$RUNNER_TEMP/jolt.tgz" \
-            https://github.com/jolt-lang/jolt/releases/download/v0.8.35/jolt-v0.8.35-x86_64-linux.tar.gz
-          echo "774b9df94720c9949cd8c3a4587c620b8d18098df4c29ff9a61dbb41f49e620f  $RUNNER_TEMP/jolt.tgz" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/jolt" && tar -xzf "$RUNNER_TEMP/jolt.tgz" -C "$RUNNER_TEMP/jolt" --strip-components=1
-          echo "$RUNNER_TEMP/jolt" >> "$GITHUB_PATH"
       - uses: actions/setup-java@v4
         if: matrix.host == 'jvm'
         with:
@@ -256,26 +210,10 @@ jobs:
           lane: ${{ matrix.module.lane }}-${{ matrix.host }}-${{ matrix.engine }}
       - uses: ./.github/actions/cache-libhegel
         if: matrix.engine == 'Hegel'
-      - name: Install Babashka 1.13.230
+      - uses: ./.github/actions/setup-babashka
         if: matrix.host == 'babashka'
-        working-directory: .
-        run: |
-          set -euo pipefail
-          curl --retry 3 -fsSL -o "$RUNNER_TEMP/bb.tgz" \
-            https://github.com/babashka/babashka/releases/download/v1.13.230/babashka-1.13.230-linux-amd64.tar.gz
-          echo "590a131ec3456c2313ebcb5ae2ee6836ca1f01f481da08320cd8c8f46d3644f9  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bb" && tar -xzf "$RUNNER_TEMP/bb.tgz" -C "$RUNNER_TEMP/bb"
-          echo "$RUNNER_TEMP/bb" >> "$GITHUB_PATH"
-      - name: Install Jolt 0.8.35
+      - uses: ./.github/actions/setup-jolt
         if: matrix.host == 'jolt'
-        working-directory: .
-        run: |
-          set -euo pipefail
-          curl --retry 3 -fsSL -o "$RUNNER_TEMP/jolt.tgz" \
-            https://github.com/jolt-lang/jolt/releases/download/v0.8.35/jolt-v0.8.35-x86_64-linux.tar.gz
-          echo "774b9df94720c9949cd8c3a4587c620b8d18098df4c29ff9a61dbb41f49e620f  $RUNNER_TEMP/jolt.tgz" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/jolt" && tar -xzf "$RUNNER_TEMP/jolt.tgz" -C "$RUNNER_TEMP/jolt" --strip-components=1
-          echo "$RUNNER_TEMP/jolt" >> "$GITHUB_PATH"
       # Java 25 for hegel-clj and for libhegel through Babashka's FFI library.
       - uses: actions/setup-java@v4
         if: matrix.host == 'jvm'
@@ -335,29 +273,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # nbb loads source from a checkout, so fetch jolt-hegel at the commit that
-      # the Hegel module's deps.edn pins. Keep the checkout between runs;
-      # check_jolt_hegel.mjs still checks its commit before the suite runs.
-      - name: Cache jolt-hegel source
+      # nbb loads source from a checkout; check_jolt_hegel.mjs checks its commit
+      # before the suite runs.
+      - uses: ./.github/actions/checkout-jolt-hegel
         if: matrix.suite == 'Hegel engine' || matrix.suite == 'Malli' || matrix.suite == 'Writ'
-        uses: actions/cache@v4
-        with:
-          path: ~/jolt-hegel-src
-          key: jolt-hegel-src-${{ hashFiles('modules/engine-hegel/deps.edn') }}
-      - name: Check out jolt-hegel at the pinned commit
-        if: matrix.suite == 'Hegel engine' || matrix.suite == 'Malli' || matrix.suite == 'Writ'
-        working-directory: .
-        run: |
-          set -euo pipefail
-          sha=$(grep -A2 'io.github.chucklehead-dev/jolt-hegel' modules/engine-hegel/deps.edn | grep -o '[0-9a-f]\{40\}')
-          dir="$HOME/jolt-hegel-src"
-          if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "$sha" ]; then
-            rm -rf "$dir"
-            git init -q "$dir"
-            git -C "$dir" fetch -q --depth 1 https://github.com/chucklehead-dev/jolt-hegel.git "$sha"
-            git -C "$dir" checkout -q FETCH_HEAD
-          fi
-          echo "JOLT_HEGEL=$dir" >> "$GITHUB_ENV"
       # Keep npm's download cache, keyed on this suite's package-lock.json.
       - uses: actions/setup-node@v4
         with:
@@ -430,17 +349,8 @@ jobs:
         with:
           path: ~/.m2/repository
           key: shadow-cljs-m2-${{ runner.os }}-${{ hashFiles('test/shadow/package-lock.json', 'test/shadow/shadow-cljs.edn', 'modules/engine-hegel/test/shadow/package-lock.json') }}
-      # The Hegel engine's build compiles jolt-hegel from a checkout at the
-      # commit the Hegel module's deps.edn pins.
-      - name: Check out jolt-hegel at the pinned commit
-        working-directory: .
-        run: |
-          set -euo pipefail
-          sha=$(grep -A2 'io.github.chucklehead-dev/jolt-hegel' modules/engine-hegel/deps.edn | grep -o '[0-9a-f]\{40\}')
-          git init -q "$RUNNER_TEMP/jolt-hegel"
-          git -C "$RUNNER_TEMP/jolt-hegel" fetch -q --depth 1 https://github.com/chucklehead-dev/jolt-hegel.git "$sha"
-          git -C "$RUNNER_TEMP/jolt-hegel" checkout -q FETCH_HEAD
-          echo "JOLT_HEGEL=$RUNNER_TEMP/jolt-hegel" >> "$GITHUB_ENV"
+      # The Hegel engine's build compiles jolt-hegel from a checkout.
+      - uses: ./.github/actions/checkout-jolt-hegel
       - run: npm ci
       # Resolve JVM dependencies on their own, so that a stalled download
       # fails here in minutes instead of using up the job.
