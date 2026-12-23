@@ -6,6 +6,10 @@
   with shadow-cljs. The Hegel engine is now qualified on ClojureScript
   compiled by shadow-cljs for Node, unoptimized and with `:advanced`, on
   Linux, macOS and Windows, and `qualified-hosts` includes `:cljs`.
+- The core compiles with cherry (experimental), and its tests run there in
+  CI (`test/cherry`). No engine runs on cherry yet. There, `for-all` cannot
+  infer `:requires`, and `vibe.check.clojure-test` and the conformance suite
+  don't compile. See [backends](docs/BACKENDS.md).
 
 ## v0.1.0
 

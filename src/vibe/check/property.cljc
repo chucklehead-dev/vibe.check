@@ -367,7 +367,12 @@
 ;; Evaluation
 
 (defn- type-name [e]
-  #?(:cljs (cond (instance? ExceptionInfo e) "cljs.core/ExceptionInfo"
+  ;; cherry loads this namespace at macro time in an interpreter that cannot
+  ;; resolve ExceptionInfo, so there ex-info is told apart by its data.
+  #?(:cherry (cond (some? (ex-data e)) "cljs.core/ExceptionInfo"
+                   (instance? js/Error e) (.-name ^js e)
+                   :else (str (type e)))
+     :cljs (cond (instance? ExceptionInfo e) "cljs.core/ExceptionInfo"
                  (instance? js/Error e) (.-name ^js e)
                  :else (str (type e)))
      :default (str (type e))))

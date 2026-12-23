@@ -26,12 +26,14 @@
 
 (defn plain-helper [] (draw! (gen/integer 0 9)))
 
-(deftest core-operations-declare-their-capabilities
-  (is (= #{:draw-during-trial} (:vibe.check/requires (meta #'p/draw!))))
-  (is (= #{:target} (:vibe.check/requires (meta #'p/target!))))
-  (is (= #{:events} (:vibe.check/requires (meta #'p/event!))))
-  (is (= #{:observations} (:vibe.check/requires (meta #'p/observe!))))
-  (is (nil? (:vibe.check/requires (meta #'p/assume!))) "assume! never needs a declaration"))
+#?(:cherry nil
+   :default
+   (deftest core-operations-declare-their-capabilities
+     (is (= #{:draw-during-trial} (:vibe.check/requires (meta #'p/draw!))))
+     (is (= #{:target} (:vibe.check/requires (meta #'p/target!))))
+     (is (= #{:events} (:vibe.check/requires (meta #'p/event!))))
+     (is (= #{:observations} (:vibe.check/requires (meta #'p/observe!))))
+     (is (nil? (:vibe.check/requires (meta #'p/assume!))) "assume! never needs a declaration")))
 
 (def ^:private resolves-at-run-time?
   "Compiled ClojureScript has no run-time resolve: infer-requires finds
@@ -68,25 +70,29 @@
     (is (= #{} (infer '(draw! g))))
     (infer-requires-cases)))
 
-(deftest defhelper-records-what-its-body-needs
-  (is (= #{:draw-during-trial} (:vibe.check/requires (meta #'draw-pair))))
-  (is (= #{:draw-during-trial :stub/flip} (:vibe.check/requires (meta #'flip-and-draw)))
-      "requirements compose through helpers")
-  (is (= #{:target} (:vibe.check/requires (meta #'declared-by-hand)))
-      "an explicit declaration replaces inference")
-  (is (= "Composes helpers: inherits both requirements." (:doc (meta #'flip-and-draw)))))
+#?(:cherry nil
+   :default
+   (deftest defhelper-records-what-its-body-needs
+     (is (= #{:draw-during-trial} (:vibe.check/requires (meta #'draw-pair))))
+     (is (= #{:draw-during-trial :stub/flip} (:vibe.check/requires (meta #'flip-and-draw)))
+         "requirements compose through helpers")
+     (is (= #{:target} (:vibe.check/requires (meta #'declared-by-hand)))
+         "an explicit declaration replaces inference")
+     (is (= "Composes helpers: inherits both requirements." (:doc (meta #'flip-and-draw))))))
 
-(deftest for-all-infers-and-an-explicit-requires-overrides
-  (is (= #{:draw-during-trial :stub/flip}
-         (:requires (for-all {:id "infer/helpers"} [x (gen/integer 0 1)] (flip-and-draw)))))
-  (is (= #{} (:requires (for-all {:id "infer/none"} [x (gen/integer 0 1)] (p/assume! (pos? x))))))
-  (is (= #{:events} (:requires (for-all {:id "infer/override" :requires #{:events}} [x (gen/integer 0 1)]
-                                 (draw-pair)))))
-  (testing "binding names shadow vars"
-    (is (= #{} (:requires (for-all {:id "infer/shadow"} [draw! (gen/integer 0 1)] (pos? draw!))))))
-  (testing "options given as an expression"
-    (let [opts {:id "infer/expr"}]
-      (is (= #{:draw-during-trial} (:requires (for-all opts [x (gen/integer 0 1)] (draw-pair))))))))
+#?(:cherry nil
+   :default
+   (deftest for-all-infers-and-an-explicit-requires-overrides
+     (is (= #{:draw-during-trial :stub/flip}
+            (:requires (for-all {:id "infer/helpers"} [x (gen/integer 0 1)] (flip-and-draw)))))
+     (is (= #{} (:requires (for-all {:id "infer/none"} [x (gen/integer 0 1)] (p/assume! (pos? x))))))
+     (is (= #{:events} (:requires (for-all {:id "infer/override" :requires #{:events}} [x (gen/integer 0 1)]
+                                    (draw-pair)))))
+     (testing "binding names shadow vars"
+       (is (= #{} (:requires (for-all {:id "infer/shadow"} [draw! (gen/integer 0 1)] (pos? draw!))))))
+     (testing "options given as an expression"
+       (let [opts {:id "infer/expr"}]
+         (is (= #{:draw-during-trial} (:requires (for-all opts [x (gen/integer 0 1)] (draw-pair)))))))))
 
 (deftest qualified-capabilities-are-valid-requirements
   (is (r/capability? :stub/flip))
@@ -112,15 +118,27 @@
                                        :completion :search-space)
                            @used)))})
 
-(deftest an-inferred-engine-specific-requirement-is-checked-at-preflight
-  (let [prop (for-all {:id "infer/flip"} [x (gen/integer 0 0)] (or (flip!) x))]
-    (testing "an engine without the capability refuses before running the body"
-      (let [result (check/check {:engine (stub #{:assume})} prop)]
-        (is (= [] (r/explain-run result)))
-        (is (= {:phase :preflight :capabilities #{:stub/flip}} (:unsupported result)))))
-    (testing "an engine with it runs the operation"
-      (let [result (check/check {:engine (stub #{:assume :stub/flip})} prop)]
-        (is (= [] (r/explain-run result)))
-        (is (= :pass (:status result)))
-        (is (= #{:stub/flip} (:capabilities-used result)))
-        (is (nil? (:warnings result)))))))
+#?(:cherry nil
+   :default
+   (deftest an-inferred-engine-specific-requirement-is-checked-at-preflight
+     (let [prop (for-all {:id "infer/flip"} [x (gen/integer 0 0)] (or (flip!) x))]
+       (testing "an engine without the capability refuses before running the body"
+         (let [result (check/check {:engine (stub #{:assume})} prop)]
+           (is (= [] (r/explain-run result)))
+           (is (= {:phase :preflight :capabilities #{:stub/flip}} (:unsupported result)))))
+       (testing "an engine with it runs the operation"
+         (let [result (check/check {:engine (stub #{:assume :stub/flip})} prop)]
+           (is (= [] (r/explain-run result)))
+           (is (= :pass (:status result)))
+           (is (= #{:stub/flip} (:capabilities-used result)))
+           (is (nil? (:warnings result))))))))
+
+;; cherry has no var metadata: for-all and defhelper infer nothing there, and
+;; a property declares what it needs.
+#?(:cherry
+   (deftest cherry-infers-nothing-and-takes-declarations
+     (is (= #{} (:requires (for-all {:id "infer/cherry"} [x (gen/integer 0 1)] (draw-pair)))))
+     (is (= #{:draw-during-trial}
+            (:requires (for-all {:id "infer/cherry-declared" :requires #{:draw-during-trial}}
+                         [x (gen/integer 0 1)]
+                         (draw-pair)))))))

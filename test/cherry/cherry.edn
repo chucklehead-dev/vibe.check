@@ -1,0 +1,4 @@
+;; vibe.check's core tests compiled by cherry. compile.mjs compiles the
+;; namespaces cherry supports (see its list); `npm test` then runs them.
+{:paths ["../../src" "../../test"]
+ :output-dir "out"}

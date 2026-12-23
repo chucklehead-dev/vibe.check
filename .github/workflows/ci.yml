@@ -385,6 +385,27 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  cherry:
+    name: core / cherry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: test/cherry
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: test/cherry/package-lock.json
+      - run: npm ci
+      # compile.mjs compiles the namespaces cherry supports; the core tests
+      # then run on Node.
+      - run: npm test
+
   shadow-cljs:
     name: compiled / shadow-cljs ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}

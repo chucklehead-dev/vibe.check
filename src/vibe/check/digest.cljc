@@ -81,6 +81,12 @@
           []
           (codepoints s)))
 
+(defn- power-of-two
+  "2^n as an exact number, without bit shifts, which are 32-bit on
+  JavaScript."
+  [n]
+  (loop [acc 1 n n] (if (pos? n) (recur (* acc 2) (dec n)) acc)))
+
 (defn- pad [octets]
   (let [bit-length (* 8 (count octets))
         zeros (mod (- 55 (count octets)) 64)]
@@ -88,7 +94,7 @@
         (conj 0x80)
         (into (repeat zeros 0))
         (into (for [shift (range 56 -1 -8)]
-                (bit-and (quot bit-length (reduce * 1 (repeat shift 2))) 0xFF))))))
+                (bit-and (quot bit-length (power-of-two shift)) 0xFF))))))
 
 (defn- word [octets i]
   (+ (* (nth octets i) 0x1000000) (* (nth octets (+ i 1)) 0x10000)

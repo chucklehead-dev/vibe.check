@@ -50,7 +50,18 @@ ClojureScript for Node (shadow-cljs, with and without `:advanced`; see
 that ClojureCLR, jank and other ClojureScript hosts can follow. Compiled
 ClojureScript expands `for-all` and `defhelper` on the JVM, where they infer
 `:requires` from the ClojureScript compiler's analysis; `infer-requires`
-called at run time finds nothing there. On Node, jolt-hegel reaches libhegel through
+called at run time finds nothing there.
+
+cherry (experimental) compiles the core, and its tests run on Node in CI (see
+`test/cherry`), but no engine runs there yet, so it has no column in the
+matrix. Three gaps remain. First, cherry has no var metadata: `for-all` and
+`defhelper` infer nothing, so properties declare `:requires`. Second, cherry
+loads every namespace that defines macros into an interpreter that has no
+clojure.test, `Math` or Google Closure library. That keeps out
+`vibe.check.clojure-test`, the conformance suite, test.check's generators
+and jolt-hegel. Third, cherry has no `defrecord`.
+
+On Node, jolt-hegel reaches libhegel through
 koffi. This repository's CI runs it on nbb on Linux (`modules/engine-hegel/test/nbb`)
 and compiled by shadow-cljs on Linux, macOS and Windows
 (`modules/engine-hegel/test/shadow`), with the same tests through the same
