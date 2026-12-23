@@ -92,8 +92,10 @@ throws, the run is `:error` at `:compile` with `:reason :compiler-exception`.
 bounds) or infinity (only on a side without a bound). `string` sizes count
 code points, and no engine generates a surrogate code point. `recursive`
 passes its branch function a description standing for a subtree; engines
-compile the branch with their own subtree generator in that place, so the
-function runs at compile time, not per value. Every engine keeps values within
+compile the branch with their own subtree generator in that place. The
+function must be pure: `gen/compile-with` calls it with the leaf description to
+validate and compile one branch before the run, and an engine may call it again
+while generating. Every engine keeps values within
 `:max-depth` nested branches. `:max-leaves` is exact on the Hegel engine;
 test.check bounds trees by its size and hegel-clj stops branching once the
 budget is spent, so their trees can have a few more leaves.
@@ -356,7 +358,7 @@ budget, and when it runs out before the request is met, the run is
   its `FilterTooMuch` health check ends a run that rejects too much.
 * The test.check adapter allows `:max-discard-ratio` discarded attempts per
   requested trial (default 10). It asks test.check for that many attempts and
-  stops evaluating once the request is met.
+  ends the run, generating nothing more, once the request is met.
 
 Budgets are engine-defined, so a property near the boundary can be `:pass` on
 one engine and `:exhausted` on the other. The corpus uses discard rates that sit
@@ -384,7 +386,10 @@ with no engine, so an example found by either engine can be kept as a
 regression whichever engine the suite uses.
 `assume!` is honoured; `target!`, `event!` and `observe!` are accepted and
 ignored because they cannot change a verdict. `draw!` is `:unsupported`, since
-a concrete example records no mid-trial choices.
+a concrete example records no mid-trial choices. A `:thrown` example is
+reproduced only by the same exception type. `ex-info` is the same type on every
+host; any other type is compared by its host's name, so an example that threw
+`IllegalArgumentException` on the JVM is `:not-reproduced` on ClojureScript.
 
 A **native replay reference** asks the originating engine to reproduce its own
 search. For Hegel it wraps a `hegel.replay-bundle`. It makes no cross-engine
@@ -406,11 +411,14 @@ A replay reference is accepted only by the property it came from:
 * `:fingerprint` is the SHA-256 of a canonical text of the binding structure
   and `:requires`. Map keys and set members are sorted, so every host computes
   the same digest (the test pins one). The digest is computed in portable Clojure
-(`vibe.check.digest`), so no host library can change it;
+(`vibe.check.digest`), so no host library can change it. A character counts as
+  a one-character string and an instant as its milliseconds;
 * `:revision` is optional and author-maintained.
 
-Functions inside `fmap`, `bind` and `such-that`, and `native` generators, are
-opaque to the fingerprint. When one changes meaning, bump `:revision`.
+Functions inside `fmap`, `bind` and `such-that`, `native` generators, and
+values in `just` or `elements` with no portable text (functions, regexes, host
+objects) are opaque to the fingerprint. When one changes meaning, bump
+`:revision`.
 
 Native replay also checks the engine id and version. Any mismatch returns
 `{:status :incompatible :mismatches [...]}` before the property runs. The Hegel
@@ -461,10 +469,14 @@ same on every engine:
   `:redact`), entries that rules record with `sm/entry!` are kept, bounded and
   checked to be portable data, and attached to a failure under `::sm/journal`
   (`sm/failure-journal`). A rejected rule's entries are dropped.
+  `:max-entries` defaults to the machine's `:max-steps`, at least 64 and at
+  most 256.
 - `history!` returns the journal as a command history in jolt-hegel's
   `:hegel/stateful-history` format, schema version 1, unchanged. As with
   [operation events](EVENT_CONTRACT.md), the format id names a wire contract,
-  not a library. Every applied rule must record exactly one entry. `covers?`,
+  not a library. Every applied rule must record exactly one entry. A history
+  holds at most 256 entries (and `:max-bytes`), and one that needs more is a
+  usage error, so keep `:max-steps` within that for `history!`. `covers?`,
   `covers-by?` and `match-scenario` match ordered scenarios against it.
 - Invalid machines, options and histories are usage errors: the run ends as
   `:error`.

@@ -87,6 +87,19 @@
       (is (= [:pass] (mapv :type events)))
       (is (pos? (:line (first events)))))))
 
+(def evaluations (atom 0))
+
+(defspec counted-options {:engine stub :trials (swap! evaluations inc)}
+  (p/for-all {:id "ct/counted-options"} [x (gen/integer 0 9)] (<= 0 x 9)))
+
+(deftest running-a-defspec-evaluates-its-options-once
+  (doseq [[label go] [["called" counted-options]
+                      ["run as a test" #(published (:test (meta #'counted-options)))]]]
+    (testing label
+      (reset! evaluations 0)
+      (go)
+      (is (= 1 @evaluations)))))
+
 (deftest options-fixture-binds-default-options
   (let [seen (atom nil)]
     ((vct/options-fixture {:engine stub :trials 4})

@@ -228,6 +228,15 @@
           e (try (trial p (scripted-draw [1])) nil (catch #?(:cljs :default :default Exception) e e))]
       (is (= :expected-one-command-entry (:reason (ex-data e))))
       (is (prop/usage-error? e))))
+  (testing "by default a journal holds an entry for every step, up to 256"
+    (doseq [[max-steps entries] [[7 64] [100 100] [1000 256]]]
+      (let [seen (atom nil)
+            p (for-all {:id "sm/history-default-entries"} []
+                (reset! seen (sm/history! (counter-machine 1000 {:max-steps max-steps})))
+                true)]
+        (trial p (scripted-draw (into [(min max-steps 100)] (repeat 100 0))))
+        (is (= entries (:max-entries @seen)))
+        (is (= (min max-steps 100) (count (:events @seen)))))))
   (testing "a truncated history is a usage error"
     (let [p (for-all {:id "sm/history-truncated"} []
               (sm/history! {:max-entries 1} (counter-machine 10)) true)

@@ -121,18 +121,14 @@
         counters (fresh-counters)
         unsupported (atom nil)
         failed? (atom false)
+        done? #(and (not @failed?) (>= (:passed @counters) requested))
         evaluate (evaluator prop used counters)
         names (mapv first compiled)
         bindings-gen (tg/fmap #(zipmap names %) (apply tg/tuple (map second compiled)))
         body (fn [bindings]
-               (cond
-                 ;; Stop doing work while test.check unwinds its shrink.
-                 @unsupported true
-                 ;; test.check counts a discarded trial as a test. The adapter
-                 ;; asks for the whole attempt budget and stops evaluating once
-                 ;; the requested number of valid trials has passed.
-                 (and (not @failed?) (>= (:passed @counters) requested)) true
-                 :else
+               ;; Stop doing work while test.check unwinds its shrink.
+               (if @unsupported
+                 true
                  (let [trial (host/try-catch-all
                                (evaluate bindings)
                                e
@@ -150,11 +146,21 @@
                      (= :fail (:outcome trial)) (do (reset! failed? true) false)
                      :else true))))
         base (engine/base-result eng prop)
+        ;; test.check counts a discarded trial as a test, so the adapter asks
+        ;; for the whole attempt budget. Once enough valid trials have passed,
+        ;; throwing from the reporter, which quick-check calls after each trial
+        ;; and does not guard, ends the run before another input is generated.
         native (host/try-catch-all
-                 (tc/quick-check max-attempts (tp/for-all* [bindings-gen] body)
-                                 :seed (or seed 0))
+                 (if (done?)
+                   ::done
+                   (tc/quick-check max-attempts (tp/for-all* [bindings-gen] body)
+                                   :seed (or seed 0)
+                                   :reporter-fn (fn [_]
+                                                  (when (done?)
+                                                    (throw (ex-info "enough trials passed" {}))))))
                  e
                  (cond
+                   (done?) ::done
                    (such-that-exhausted? e) ::such-that
                    ;; A bind result is validated while test.check generates.
                    (property/stop-signal? e)

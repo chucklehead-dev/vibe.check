@@ -16,6 +16,13 @@
     (is (not (check/supports? hegel-clj/engine :events)))
     (is (not (check/supports? hegel-clj/engine :observations)))))
 
+(deftest native-replay-needs-known-library-versions
+  (let [capabilities-for @#'hegel-clj/capabilities-for]
+    (is (contains? (capabilities-for {:hegel-clj "0.1.1" :hegel-java "0.11.1"}) :native-replay))
+    (is (not (contains? (capabilities-for {:hegel-clj nil :hegel-java "0.11.1"}) :native-replay)))
+    (is (not (contains? (capabilities-for {:hegel-clj "0.1.1" :hegel-java nil}) :native-replay)))
+    (is (check/supports? hegel-clj/engine :native-replay))))
+
 (deftest shrinks-to-the-threshold
   (let [result (check/check {:engine hegel-clj/engine :seed 7} threshold)]
     (is (= [] (check/explain-run result)))

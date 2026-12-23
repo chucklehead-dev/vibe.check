@@ -41,10 +41,10 @@
 (defn tuple [& gens] (into [:tuple] gens))
 (defn vector
   ([g] (vector g {}))
-  ([g opts] [:vector g (select-keys opts [:min-size :max-size])]))
+  ([g opts] [:vector g opts]))
 (defn set
   ([g] (set g {}))
-  ([g opts] [:set g (select-keys opts [:min-size :max-size])]))
+  ([g opts] [:set g opts]))
 (defn hash-map
   "Fixed keys, one generator per key."
   [m] [:hash-map m])
@@ -56,7 +56,8 @@
 (defn recursive
   "Tree-shaped values. `branch-fn` takes a description that stands for a
   subtree and returns the description of one branch built from it; `leaf`
-  describes the values at the bottom. Every value nests at most `:max-depth`
+  describes the values at the bottom. `branch-fn` must be pure: it is called
+  with `leaf` to check the branch before a run, and again by engines. Every value nests at most `:max-depth`
   branches (default 32). `:max-leaves` (default 100) bounds the leaves
   exactly on engines that count them (Hegel); others keep trees small in
   their own way and may exceed it slightly."
@@ -205,12 +206,20 @@
     :bind [(first args)]
     []))
 
+(defn- sample-branch
+  "One branch of a :recursive description. A leaf is the smallest subtree, so
+  the branch over it is a description in its own right."
+  [[_ leaf branch-fn]]
+  (branch-fn leaf))
+
 (defn check-description!
-  "Validate a whole description tree. A bind result is only known during
-  generation; compile-with validates it when it is produced."
+  "Validate a whole description tree, a :recursive description's branch
+  included. A bind result is only known during generation; compile-with
+  validates it when it is produced."
   [d]
   (check-node! d)
   (doseq [child (children d)] (check-description! child))
+  (when (= :recursive (first d)) (check-description! (sample-branch d)))
   d)
 
 (defn native-compiler
@@ -261,17 +270,31 @@
 (defn invalid-generator? [e] (= ::invalid-generator (:type (ex-data e))))
 (defn unsupported-generator? [e] (= ::unsupported-generator (:type (ex-data e))))
 
+(defn- check-results
+  "`d` with the function that produces further descriptions, if it has one,
+  validating each description it returns."
+  [d]
+  (case (first d)
+    :bind (update d 2 #(comp check-description! %))
+    :recursive (update d 2 #(comp check-description! %))
+    d))
+
 (defn compile-with
   "Walk a description with an engine's compilers. `compilers` maps a head to
   (fn [description compile-child] engine-generator). The whole tree is
   validated before any compiler runs, so a malformed child never reaches an
-  engine as an ordinary exception."
+  engine as an ordinary exception. Descriptions that `bind` and `recursive`
+  functions return are validated once each, as they are produced.
+
+  A :recursive branch is also compiled here once, so a branch the engine
+  refuses is refused before the run even if the engine compiles branches
+  while it generates."
   [engine-id compilers description]
   (check-description! description)
   (letfn [(walk [d]
-            (check-description! d)
             (if-let [f (get compilers (first d))]
-              (f d walk)
+              (do (when (= :recursive (first d)) (walk (sample-branch d)))
+                  (f (check-results d) walk))
               (unsupported! engine-id d :no-compiler)))]
     (walk description)))
 

@@ -75,7 +75,9 @@ verbosity. Native replay calls hegel-java's `Hegel/run` with
 `Settings.reproduceFailure`, binding `hegel-clj.core/*test-case*` as `test-fn!`
 does, because hegel-clj 0.1.1's `test-fn!` accepts no reproduce option. A
 native reference records the hegel-clj and hegel-java versions in the engine
-`:version`, so a blob is never replayed under another hegel-java.
+`:version`, so a blob is never replayed under another hegel-java. When either
+library is loaded from source and records no version, the engine does not offer
+`:native-replay`.
 
 hegel-java's `test-cases` counts valid cases. Its `FilterTooMuch` health check,
 or `Unsatisfiable` when no input can be valid, ends a run that rejects too

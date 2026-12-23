@@ -33,9 +33,6 @@
            (dev.hegel.generators TextGenerator)
            (java.util Properties)))
 
-(def capabilities
-  #{:draw-during-trial :target :assume :state-machine :shrinking :portable-replay :native-replay})
-
 ;; ---------------------------------------------------------------------------
 ;; Generators
 
@@ -121,12 +118,26 @@
     (with-open [in (io/input-stream r)]
       (.getProperty (doto (Properties.) (.load in)) "version"))))
 
+(def ^:private library-versions
+  {:hegel-clj (maven-version "com.aphyr" "hegel-clj")
+   :hegel-java (maven-version "dev.hegel" "hegel")})
+
 (def engine-version
   "hegel-clj and hegel-java versions. Native replay refuses a reference recorded
   under another version, because a reproduce blob is only meaningful to the
   hegel-java that wrote it."
-  (str "hegel-clj/" (or (maven-version "com.aphyr" "hegel-clj") "unknown")
-       " hegel-java/" (or (maven-version "dev.hegel" "hegel") "unknown")))
+  (str "hegel-clj/" (or (:hegel-clj library-versions) "unknown")
+       " hegel-java/" (or (:hegel-java library-versions) "unknown")))
+
+(defn- capabilities-for
+  "What the engine offers with these library versions. A library loaded from
+  source records no version, and two \"unknown\" builds cannot be told apart,
+  so native replay is offered only when both versions are known."
+  [versions]
+  (cond-> #{:draw-during-trial :target :assume :state-machine :shrinking :portable-replay}
+    (and (:hegel-clj versions) (:hegel-java versions)) (conj :native-replay)))
+
+(def capabilities (capabilities-for library-versions))
 
 ;; ---------------------------------------------------------------------------
 ;; Running
@@ -224,7 +235,7 @@
 (def ^:private engine-info {:id :hegel-clj :version engine-version})
 
 (defn- native-reference [prop failure]
-  (when-let [blob (:reproduce-blob failure)]
+  (when-let [blob (when (contains? capabilities :native-replay) (:reproduce-blob failure))]
     {:vibe.check/native-reference 1
      :engine engine-info
      :property (:property (engine/base-result engine-info prop))

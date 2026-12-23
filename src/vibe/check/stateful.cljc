@@ -217,11 +217,19 @@
 
 (def ^:private journal-option-keys #{:max-entries :max-bytes :redact})
 
-(defn- journal-options [opts]
-  (let [opts (merge {:max-entries 64 :max-bytes 16384 :redact identity}
+(def ^:private default-max-entries 64)
+(def ^:private most-entries 256)
+
+(defn- journal-options
+  "Validated journal options. A machine that may apply more rules than the
+  default :max-entries gets one entry for each, up to the limit."
+  [machine opts]
+  (let [opts (merge {:max-entries (max default-max-entries
+                                       (min most-entries (:max-steps machine)))
+                     :max-bytes 16384 :redact identity}
                     (if (map? opts) opts {}))]
     (validation/reject-unknown-keys! ::invalid-journal "journal options" journal-option-keys opts)
-    (validation/require-integer-range! ::invalid-journal :max-entries (:max-entries opts) 1 256)
+    (validation/require-integer-range! ::invalid-journal :max-entries (:max-entries opts) 1 most-entries)
     (validation/require-integer-range! ::invalid-journal :max-bytes (:max-bytes opts) 2 262144)
     (when-not (fn? (:redact opts)) (invalid-journal! :invalid-redactor))
     opts))
@@ -234,21 +242,21 @@
   (cond-> opts
     (contains? opts :final-check-id) (update :final-check-id #(canonical :final-check %))))
 
-(defn- run-options [opts]
+(defn- run-options [machine opts]
   (validation/reject-unknown-keys! ::invalid-argument "run! options"
                                    #{:journal :final-check :final-check-id} opts)
   (let [journal (:journal opts)]
     (when-not (or (nil? journal) (boolean? journal) (map? journal))
       (invalid-journal! :invalid-journal-option))
     (cond-> (final-check-options opts)
-      (or (true? journal) (map? journal)) (assoc :journal (journal-options journal))
+      (or (true? journal) (map? journal)) (assoc :journal (journal-options machine journal))
       (not (or (true? journal) (map? journal))) (dissoc :journal))))
 
-(defn- history-options [opts]
+(defn- history-options [machine opts]
   (validation/reject-unknown-keys! ::invalid-journal "history! options"
                                    (into journal-option-keys #{:final-check :final-check-id}) opts)
   (assoc (final-check-options (apply dissoc opts journal-option-keys))
-         :journal (journal-options (select-keys opts journal-option-keys))))
+         :journal (journal-options machine (select-keys opts journal-option-keys))))
 
 ;; ---------------------------------------------------------------------------
 ;; Command histories
@@ -476,8 +484,9 @@
       :rules (mapv #(rule-entry ctx history? %) rules)
       :invariants (mapv #(invariant-entry ctx %) invariants)})))
 
-(defn- run-machine [opts machine history?]
+(defn- run-machine [normalize-opts opts machine history?]
   (let [machine (validate-machine! machine)
+        opts (normalize-opts machine opts)
         ctx {:trace (atom [])
              :journal (when (:journal opts) (atom {:events [] :bytes 2 :truncated? false}))
              :journal-opts (:journal opts)}
@@ -499,9 +508,9 @@
 (defn run!
   "Run a state machine inside a property body and return its final state.
   See the namespace doc. opts:
-    :journal         true, or journal options {:max-entries (default 64,
-                     at most 256) :max-bytes (default 16384) :redact (fn
-                     [entry] entry)}: collect the entries rules make with
+    :journal         true, or journal options {:max-entries (default the
+                     machine's :max-steps, at least 64 and at most 256)
+                     :max-bytes (default 16384) :redact (fn [entry] entry)}: collect the entries rules make with
                      `entry!`, and attach them to a failure under ::journal
     :final-check     (fn [final-state]) run after the machine stops; a throw
                      fails the trial with ::phase :final-check
@@ -509,18 +518,20 @@
   {:vibe.check/requires #{:state-machine}}
   ([machine] (run! {} machine))
   ([opts machine]
-   (run-machine (run-options opts) machine false)))
+   (run-machine run-options opts machine false)))
 
 (defn history!
   "Run a state machine and return its bounded, redacted command history, in
   jolt-hegel's :hegel/stateful-history format (schema version 1). Every
   applied rule must call `entry!` exactly once; a rejected rule's entries are
-  dropped. A history that would exceed its bounds is a usage error. opts: the
+  dropped. A history that would exceed its bounds is a usage error, so a
+  machine with :max-steps past 256, the most entries a history holds, can end
+  the run as an :error. opts: the
   journal options of `run!` and :final-check, :final-check-id."
   {:vibe.check/requires #{:state-machine}}
   ([machine] (history! {} machine))
   ([opts machine]
-   (run-machine (history-options opts) machine true)))
+   (run-machine history-options opts machine true)))
 
 (defn failure-journal
   "The journal {:events [...] :truncated? bool} of a failed run's minimal

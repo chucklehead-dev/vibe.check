@@ -7,6 +7,7 @@
             [vibe.check.evidence :as evidence]
             [vibe.check.gen :as gen]
             [vibe.check.identity :as identity]
+            [vibe.check.internal.portable-data :as data]
             [vibe.check.property :as p :refer [for-all]]))
 
 (def calls (atom 0))
@@ -113,6 +114,18 @@
     (is (= :incompatible (:status (evidence/replay-portable (threshold {:id "replay/other"}) example))))
     (is (nil? (evidence/portable-example (assoc failing-run :status :pass))))))
 
+(deftest a-thrown-ex-info-replays-across-hosts
+  (let [prop (for-all {:id "replay/thrown"} [x (gen/integer 0 9)]
+               (throw (ex-info "always" {:x x})))
+        replay (fn [type]
+                 (:status (evidence/replay-portable
+                           prop {:vibe.check/example 1 :property (identity/of prop)
+                                 :bindings {:x 1} :cause {:kind :thrown :type type}})))]
+    (is (= :reproduced (replay "class clojure.lang.ExceptionInfo")))
+    (is (= :reproduced (replay "cljs.core/ExceptionInfo")))
+    (is (= :not-reproduced (replay "class java.lang.IllegalArgumentException")))
+    (is (= :not-reproduced (replay "TypeError")))))
+
 (deftest portable-replay-honours-assume-and-ignores-reporting
   (let [prop (for-all {:id "replay/ops" :requires #{:target :events :observations}} [x (gen/integer 0 9)]
                (p/assume! (pos? x))
@@ -152,4 +165,19 @@
       ;; The same digest jolt-hegel's conformance contract pinned before the
       ;; extraction, so references recorded then still match.
       (is (= "bff014bf98f9cb469340888a2d3bbd9e5835fa65baf00b7a4b9794bd19ba289e"
-             (identity/fingerprint a))))))
+             (identity/fingerprint a))))
+    (testing "any value has a canonical text, the same on every host"
+      (is (= "[\"a\" #uuid \"00000000-0000-0000-0000-000000000001\" #inst 1577836800000 :vibe.check/opaque #{:vibe.check/fn}]"
+             (identity/canonical-text
+              ;; Built, not #uuid and #inst literals, which cherry cannot compile.
+              [\a (parse-uuid "00000000-0000-0000-0000-000000000001")
+               #?(:cljs (js/Date. 1577836800000) :default (java.util.Date. 1577836800000))
+               #"re" #{inc}])))
+      (is (not= (identity/fingerprint (for-all {:id "fp4"} [x (gen/just \a)] true))
+                (identity/fingerprint (for-all {:id "fp4"} [x (gen/just \b)] true)))))))
+
+(deftest encoding-many-small-collections-uses-a-flat-stack
+  (let [n (dec (:max-nodes data/limits))
+        invalid! (fn [path reason] (throw (ex-info (str reason) {:path path})))]
+    (is (= (+ 2 (* 3 n)) (count (data/encode (vec (repeat n [])) data/limits invalid!))))
+    (is (= "[{:a [1 \"b\" ] } nil ]" (data/encode [{:a [1 "b"]} nil] data/limits invalid!)))))

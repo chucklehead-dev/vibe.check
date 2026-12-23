@@ -3,7 +3,7 @@
 
   Results are plain maps. Nothing here extends a protocol to Object; callers use
   the predicates below. `explain-run` and `explain-trial` return a vector of
-  problems, empty when the value conforms. See docs/VIBE_CHECK_CONTRACT.md.")
+  problems, empty when the value conforms. See docs/CONTRACT.md.")
 
 (def result-version 1)
 

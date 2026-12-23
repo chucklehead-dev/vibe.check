@@ -177,7 +177,11 @@
    "recursive without a function" [:recursive gen/boolean :vector {}]
    "negative recursive depth" [:recursive gen/boolean (fn [s] (gen/vector s)) {:max-depth -1}]
    "no room for a leaf" [:recursive gen/boolean (fn [s] (gen/vector s)) {:max-leaves 0}]
-   "malformed recursive branch" [:recursive gen/boolean (fn [_] [:integer 1 0]) {}]})
+   "malformed recursive branch" [:recursive gen/boolean (fn [_] [:integer 1 0]) {}]
+   ;; The constructors keep the options they are given.
+   "gen/vector with an unknown option" (gen/vector gen/boolean {:size 3})
+   "gen/vector with options not a map" (gen/vector gen/boolean [1 2])
+   "gen/set with an unknown option" (gen/set gen/boolean {:size 3})})
 
 (defn malformed-descriptions-are-compile-errors [config]
   (doseq [[label d] malformed
@@ -188,7 +192,41 @@
         (is (= [] (r/explain-run result)))
         (is (= :error (:status result)))
         (is (= :compile (get-in result [:error :phase])))
-        (is (some? (get-in result [:error :data :reason])))))))
+        (is (some? (get-in result [:error :data :reason])))
+        (is (nil? (get-in result [:error :data :during])) "found before the run")
+        (is (zero? (get-in result [:counts :trials])))))))
+
+(defn recursive-branches-are-compiled-before-the-run [config]
+  (doseq [eng (:engines config)
+          [label branch expected]
+          [["a foreign generator"
+            (fn [_] (gen/native :vibe.check.conformance/no-such-engine :anything))
+            :unsupported]
+           ["a branch function that throws" (fn [_] (throw (ex-info "bad branch" {}))) :error]]]
+    (testing (str label " on " (:id eng))
+      (let [result (run config eng (p/property {:id "corpus/recursive-branch"
+                                                :bindings [[:x (gen/recursive gen/boolean branch)]]}
+                                               (fn [_] true)))]
+        (is (= [] (r/explain-run result)))
+        (is (= expected (:status result)))
+        (is (= :compile (get-in result [expected :phase])))
+        (is (zero? (get-in result [:counts :trials])))))))
+
+(def opaque-values
+  "Values `just` and `elements` accept that are not plain EDN collections."
+  [\a #uuid "00000000-0000-0000-0000-000000000001" #inst "2020-01-01" #"re" #{inc}])
+
+(defn any-value-can-be-generated-and-replayed [config]
+  (doseq [eng (:engines config)]
+    (testing (str (:id eng))
+      (let [prop (for-all {:id "corpus/any-value"}
+                   [x (gen/elements opaque-values) y (gen/just (first opaque-values))]
+                   (= [x y] :neither))
+            result (run config eng prop)]
+        (is (= [] (r/explain-run result)))
+        (is (= :fail (:status result)))
+        (is (= :reproduced
+               (:status (evidence/replay-portable prop (evidence/portable-example result)))))))))
 
 (defn bind-results-are-validated-during-generation [config]
   (doseq [eng (:engines config)]
@@ -562,6 +600,8 @@
    #'a-pass-means-the-requested-valid-trials-passed
    #'an-early-finish-means-the-search-space-was-exhausted
    #'malformed-descriptions-are-compile-errors
+   #'recursive-branches-are-compiled-before-the-run
+   #'any-value-can-be-generated-and-replayed
    #'bind-results-are-validated-during-generation
    #'draw-arguments-are-validated-during-generation
    #'examples-found-by-any-engine-falsify-the-property
