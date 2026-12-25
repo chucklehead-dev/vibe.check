@@ -2,10 +2,16 @@
 
 ## Unreleased
 
-- `modules/engine-hegel` pins jolt-hegel at commit `85be444`, which compiles
-  with shadow-cljs. The Hegel engine is now qualified on ClojureScript
+- `modules/engine-hegel` pins jolt-hegel at commit `4f3aad4`, which compiles
+  with shadow-cljs and rejects seeds above JavaScript's safe-integer limit
+  (`2^53 - 1`) on JavaScript hosts (including inherited `HEGEL_SEED` /
+  `hegel.toml` seeds). The Hegel engine is now qualified on ClojureScript
   compiled by shadow-cljs for Node, unoptimized and with `:advanced`, on
   Linux, macOS and Windows, and `qualified-hosts` includes `:cljs`.
+- Refresh CI/tooling pins: Clojure CLI `1.12.8.1691` (Clojure `1.12.8` /
+  `CLJ-2998`), `DeLaGuardo/setup-clojure` `13.8.0`, and `shadow-cljs` `3.7.1`.
+  Babashka remains on `1.13.230` until the upstream SCI `lazy-seq` regression
+  in `1.13.232` is fixed.
 
 ## v0.1.0
 

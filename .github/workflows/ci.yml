@@ -45,13 +45,13 @@ jobs:
       - uses: ./.github/actions/cache-deps
         with:
           lane: core-${{ matrix.host }}
-      - name: Install Babashka 1.13.232
+      - name: Install Babashka 1.13.230
         if: matrix.host == 'babashka'
         run: |
           set -euo pipefail
           curl --retry 3 -fsSL -o "$RUNNER_TEMP/bb.tgz" \
-            https://github.com/babashka/babashka/releases/download/v1.13.232/babashka-1.13.232-linux-amd64.tar.gz
-          echo "89c3472a8349420d5dfe6664f19c346a9257ce54111a6418c2956e229ea5c444  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
+            https://github.com/babashka/babashka/releases/download/v1.13.230/babashka-1.13.230-linux-amd64.tar.gz
+          echo "590a131ec3456c2313ebcb5ae2ee6836ca1f01f481da08320cd8c8f46d3644f9  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/bb" && tar -xzf "$RUNNER_TEMP/bb.tgz" -C "$RUNNER_TEMP/bb"
           echo "$RUNNER_TEMP/bb" >> "$GITHUB_PATH"
       - name: Install Jolt 0.8.35
@@ -100,14 +100,14 @@ jobs:
       - uses: ./.github/actions/cache-deps
         with:
           lane: engine-test-check-${{ matrix.host }}
-      - name: Install Babashka 1.13.232
+      - name: Install Babashka 1.13.230
         if: matrix.host == 'babashka'
         working-directory: .
         run: |
           set -euo pipefail
           curl --retry 3 -fsSL -o "$RUNNER_TEMP/bb.tgz" \
-            https://github.com/babashka/babashka/releases/download/v1.13.232/babashka-1.13.232-linux-amd64.tar.gz
-          echo "89c3472a8349420d5dfe6664f19c346a9257ce54111a6418c2956e229ea5c444  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
+            https://github.com/babashka/babashka/releases/download/v1.13.230/babashka-1.13.230-linux-amd64.tar.gz
+          echo "590a131ec3456c2313ebcb5ae2ee6836ca1f01f481da08320cd8c8f46d3644f9  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/bb" && tar -xzf "$RUNNER_TEMP/bb.tgz" -C "$RUNNER_TEMP/bb"
           echo "$RUNNER_TEMP/bb" >> "$GITHUB_PATH"
       - name: Install Jolt 0.8.35
@@ -158,14 +158,14 @@ jobs:
         with:
           lane: engine-hegel-${{ matrix.host }}
       - uses: ./.github/actions/cache-libhegel
-      - name: Install Babashka 1.13.232
+      - name: Install Babashka 1.13.230
         if: matrix.host == 'babashka'
         working-directory: .
         run: |
           set -euo pipefail
           curl --retry 3 -fsSL -o "$RUNNER_TEMP/bb.tgz" \
-            https://github.com/babashka/babashka/releases/download/v1.13.232/babashka-1.13.232-linux-amd64.tar.gz
-          echo "89c3472a8349420d5dfe6664f19c346a9257ce54111a6418c2956e229ea5c444  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
+            https://github.com/babashka/babashka/releases/download/v1.13.230/babashka-1.13.230-linux-amd64.tar.gz
+          echo "590a131ec3456c2313ebcb5ae2ee6836ca1f01f481da08320cd8c8f46d3644f9  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/bb" && tar -xzf "$RUNNER_TEMP/bb.tgz" -C "$RUNNER_TEMP/bb"
           echo "$RUNNER_TEMP/bb" >> "$GITHUB_PATH"
       - name: Install Jolt 0.8.35
@@ -256,14 +256,14 @@ jobs:
           lane: ${{ matrix.module.lane }}-${{ matrix.host }}-${{ matrix.engine }}
       - uses: ./.github/actions/cache-libhegel
         if: matrix.engine == 'Hegel'
-      - name: Install Babashka 1.13.232
+      - name: Install Babashka 1.13.230
         if: matrix.host == 'babashka'
         working-directory: .
         run: |
           set -euo pipefail
           curl --retry 3 -fsSL -o "$RUNNER_TEMP/bb.tgz" \
-            https://github.com/babashka/babashka/releases/download/v1.13.232/babashka-1.13.232-linux-amd64.tar.gz
-          echo "89c3472a8349420d5dfe6664f19c346a9257ce54111a6418c2956e229ea5c444  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
+            https://github.com/babashka/babashka/releases/download/v1.13.230/babashka-1.13.230-linux-amd64.tar.gz
+          echo "590a131ec3456c2313ebcb5ae2ee6836ca1f01f481da08320cd8c8f46d3644f9  $RUNNER_TEMP/bb.tgz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/bb" && tar -xzf "$RUNNER_TEMP/bb.tgz" -C "$RUNNER_TEMP/bb"
           echo "$RUNNER_TEMP/bb" >> "$GITHUB_PATH"
       - name: Install Jolt 0.8.35
