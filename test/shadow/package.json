@@ -7,6 +7,6 @@
     "test:release": "shadow-cljs release core test-check && node out/core.js && node out/test-check.js"
   },
   "devDependencies": {
-    "shadow-cljs": "3.6.0"
+    "shadow-cljs": "3.7.1"
   }
 }
